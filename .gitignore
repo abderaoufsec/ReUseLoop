@@ -1,0 +1,10 @@
+# Eclipse workspace metadata (not part of the web project)
+.metadata/
+
+# Local pre-change backups
+_backups/
+
+# Operating system files
+Thumbs.db
+Desktop.ini
+.DS_Store

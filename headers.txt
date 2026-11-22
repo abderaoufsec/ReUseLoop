@@ -1,0 +1,5 @@
+HTTP/1.1 302 
+Location: /reuseloop/login?next=%2Fresources%2Fpublish
+Content-Length: 0
+Date: Sun, 22 Nov 2026 13:11:27 GMT
+

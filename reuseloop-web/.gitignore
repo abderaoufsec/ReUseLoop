@@ -1,0 +1,36 @@
+# Maven build output
+target/
+pom.xml.releaseBackup
+release.properties
+dependency-reduced-pom.xml
+
+# Eclipse workspace/IDE scratch files.
+# .project, .classpath and .settings are intentionally tracked so the
+# project imports consistently as a Maven WAR project.
+.metadata/
+*.launch
+*.log
+*.tmp
+*.bak
+*.swp
+
+# VS Code workspace settings
+.vscode/
+
+# IntelliJ IDEA
+.idea/
+*.iml
+
+# Operating system files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Local secrets and machine-specific configuration
+.env
+.env.*
+*.local
+config/local.properties
+
+# Standalone Tomcat deployment artifact
+/reuseloop.war
