@@ -18,6 +18,7 @@ import com.reuseloop.model.Resource;
 import com.reuseloop.model.User;
 import com.reuseloop.service.ResourceService;
 import com.reuseloop.util.AuthSession;
+import com.reuseloop.util.CsrfToken;
 
 /**
  * Lists resources with keyword search, category/condition/availability
@@ -30,6 +31,7 @@ public class ResourceListServlet extends HttpServlet {
     private static final String LIST_VIEW = "/WEB-INF/views/resources/list.jsp";
     private static final int DEFAULT_LIMIT = 12;
     private static final int MAX_LIMIT = 100;
+    private static final int MAX_PAGE = 100_000;
 
     private transient volatile ResourceService resourceService;
 
@@ -84,13 +86,18 @@ public class ResourceListServlet extends HttpServlet {
                 List.of("new", "like_new", "good", "fair", "poor"));
         request.setAttribute("statuses",
                 List.of("available", "reserved", "claimed", "withdrawn"));
+        request.setAttribute("csrfToken",
+                CsrfToken.getOrCreate(request.getSession(true)));
 
         request.getRequestDispatcher(LIST_VIEW).forward(request, response);
     }
 
     private static int readPage(String value) {
         int page = parseInt(value, 1);
-        return page < 1 ? 1 : page;
+        if (page < 1) {
+            return 1;
+        }
+        return Math.min(page, MAX_PAGE);
     }
 
     private static int readLimit(String value) {

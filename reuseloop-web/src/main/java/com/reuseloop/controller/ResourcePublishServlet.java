@@ -18,7 +18,6 @@ import com.reuseloop.model.Category;
 import com.reuseloop.model.Resource;
 import com.reuseloop.model.ResourceInput;
 import com.reuseloop.model.User;
-import com.reuseloop.service.AuthorizationException;
 import com.reuseloop.service.ResourceService;
 import com.reuseloop.util.AuthSession;
 import com.reuseloop.util.CsrfToken;
@@ -38,6 +37,8 @@ public class ResourcePublishServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
     private static final String FORM_VIEW = "/WEB-INF/views/resources/publish.jsp";
+    private static final List<String> CONDITIONS =
+            List.of("new", "like_new", "good", "fair", "poor");
 
     private transient volatile ResourceService resourceService;
     private transient volatile ImageStore imageStore;
@@ -58,6 +59,7 @@ public class ResourcePublishServlet extends HttpServlet {
 
         request.setAttribute("categories",
                 resourceService().findAllCategories());
+        request.setAttribute("conditions", CONDITIONS);
         request.setAttribute("csrfToken",
                 CsrfToken.getOrCreate(request.getSession(true)));
         request.getRequestDispatcher(FORM_VIEW).forward(request, response);
@@ -81,26 +83,38 @@ public class ResourcePublishServlet extends HttpServlet {
         Long categoryId = parseLong(request.getParameter("categoryId"));
         String condition = request.getParameter("condition");
         String location = request.getParameter("location");
-        int quantity = parseInt(request.getParameter("quantity"), 1);
+        int quantity = parseQuantity(request.getParameter("quantity"), 1);
 
         String imageUrl = null;
-        Collection<Part> parts = request.getParts();
-        if (parts == null) {
-            parts = List.of();
-        }
+        boolean imageSaved = false;
         try {
-            for (Part part : parts) {
-                if ("image".equals(part.getName())
-                        && part.getSubmittedFileName() != null
-                        && !part.getSubmittedFileName().isBlank()) {
-                    imageUrl = imageStore().savePart(part);
-                    break;
+            Collection<Part> parts = request.getParts();
+            if (parts != null) {
+                for (Part part : parts) {
+                    if ("image".equals(part.getName())
+                            && part.getSubmittedFileName() != null
+                            && !part.getSubmittedFileName().isBlank()) {
+                        imageUrl = imageStore().savePart(part);
+                        imageSaved = true;
+                        break;
+                    }
                 }
             }
         } catch (IllegalArgumentException exception) {
             showForm(request, response, title, description, categoryId, condition,
                     location, quantity, null,
                     exception.getMessage());
+            return;
+        } catch (IllegalStateException exception) {
+            // Thrown by the container when the upload exceeds @MultipartConfig.
+            showForm(request, response, title, description, categoryId, condition,
+                    location, quantity, null,
+                    "The uploaded file is too large. The maximum is 5 MB.");
+            return;
+        } catch (ServletException exception) {
+            showForm(request, response, title, description, categoryId, condition,
+                    location, quantity, null,
+                    "The upload could not be read. Please try again.");
             return;
         }
 
@@ -114,10 +128,19 @@ public class ResourcePublishServlet extends HttpServlet {
                     request.getContextPath() + "/resources/detail?id=" + created.id());
             return;
         } catch (com.reuseloop.service.ValidationException exception) {
+            if (imageSaved) {
+                imageStore().delete(imageUrl);
+                imageUrl = null;
+            }
             showForm(request, response, title, description, categoryId, condition,
                     location, quantity, imageUrl,
                     null, exception.getErrors());
             return;
+        } catch (RuntimeException exception) {
+            if (imageSaved) {
+                imageStore().delete(imageUrl);
+            }
+            throw exception;
         }
     }
 
@@ -144,6 +167,7 @@ public class ResourcePublishServlet extends HttpServlet {
 
         request.setAttribute("categories",
                 resourceService().findAllCategories());
+        request.setAttribute("conditions", CONDITIONS);
         request.setAttribute("csrfToken",
                 CsrfToken.getOrCreate(request.getSession(true)));
         request.setAttribute("title", title);
@@ -179,14 +203,16 @@ public class ResourcePublishServlet extends HttpServlet {
         }
     }
 
-    private static int parseInt(String value, int defaultValue) {
+    private static int parseQuantity(String value, int defaultValue) {
         if (value == null || value.isBlank()) {
             return defaultValue;
         }
         try {
-            return Integer.parseInt(value);
+            return Integer.parseInt(value.trim());
         } catch (NumberFormatException exception) {
-            return defaultValue;
+            // Force a validation error rather than silently substituting a
+            // value the user did not send.
+            return 0;
         }
     }
 

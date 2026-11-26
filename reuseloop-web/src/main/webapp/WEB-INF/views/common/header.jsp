@@ -9,6 +9,8 @@
             <a href="${contextPath}/resources">Browse Resources</a>
             <c:if test="${not empty sessionScope.authUser}">
                 <a href="${contextPath}/resources/mine">My Resources</a>
+                <a href="${contextPath}/reservations/mine">My Reservations</a>
+                <a href="${contextPath}/claims/mine">My Claims</a>
                 <c:if test="${sessionScope.authUser.staffOrAdmin}">
                     <a href="${contextPath}/staff/resources">Department Resources</a>
                 </c:if>

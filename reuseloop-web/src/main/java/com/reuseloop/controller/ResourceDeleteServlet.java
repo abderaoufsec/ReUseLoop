@@ -20,7 +20,7 @@ import com.reuseloop.util.CsrfToken;
 /**
  * Deletes a resource (POST only, CSRF protected). Only the owner, department
  * staff or an administrator may delete a resource, and only when it has no
- * active reservations or completed exchange history.
+ * active reservations, pending waitlist claims or completed exchange history.
  */
 @WebServlet("/resources/delete")
 public class ResourceDeleteServlet extends HttpServlet {

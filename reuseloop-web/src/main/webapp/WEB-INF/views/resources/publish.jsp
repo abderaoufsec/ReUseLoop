@@ -6,10 +6,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>ReUseLoop - Publish a Resource</title>
-    <c:import page="/WEB-INF/views/common/styles.jsp"/>
+    <jsp:include page="/WEB-INF/views/common/styles.jsp"/>
 </head>
 <body>
-<c:import page="/WEB-INF/views/common/header.jsp"/>
+<jsp:include page="/WEB-INF/views/common/header.jsp"/>
 
 <c:set var="contextPath" value="${pageContext.request.contextPath}"/>
 
@@ -21,7 +21,7 @@
     </c:if>
 
     <form method="post" action="${contextPath}/resources/publish" enctype="multipart/form-data">
-        <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}"/>
+        <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.csrfToken}'/>"/>
 
         <p>
             <label for="title">Title <span class="required">*</span></label><br>
@@ -45,8 +45,8 @@
             <label for="categoryId">Category <span class="required">*</span></label><br>
             <select id="categoryId" name="categoryId" required>
                 <option value="">Select a category</option>
-                <c:forEach items="${categories}" var="category">
-                    <option value="${category.id}" <c:if test="${category.id == categoryId}">selected</c:if>><c:out value="${category.name}"/></option>
+                <c:forEach items="${categories}" var="cat">
+                    <option value="${cat.id}" <c:if test="${cat.id == categoryId}">selected</c:if>><c:out value="${cat.name}"/></option>
                 </c:forEach>
             </select>
             <c:if test="${not empty errors.categoryId}">
@@ -58,8 +58,8 @@
             <label for="condition">Condition <span class="required">*</span></label><br>
             <select id="condition" name="condition" required>
                 <option value="">Select a condition</option>
-                <c:forEach items="${conditions}" var="condition">
-                    <option value="${condition}" <c:if test="${condition == condition}">selected</c:if>><c:out value="${condition}"/></option>
+                <c:forEach items="${conditions}" var="cond">
+                    <option value="${cond}" <c:if test="${cond == condition}">selected</c:if>><c:out value="${cond}"/></option>
                 </c:forEach>
             </select>
             <c:if test="${not empty errors.itemCondition}">
@@ -99,6 +99,6 @@
     <p><a href="${contextPath}/resources">&larr; Back to browse</a></p>
 </main>
 
-<c:import page="/WEB-INF/views/common/footer.jsp"/>
+<jsp:include page="/WEB-INF/views/common/footer.jsp"/>
 </body>
 </html>

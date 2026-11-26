@@ -1,16 +1,20 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>ReUseLoop - <c:if test="${mine}">My </c:if>Resources</title>
-    <c:import page="/WEB-INF/views/common/styles.jsp"/>
+    <jsp:include page="/WEB-INF/views/common/styles.jsp"/>
 </head>
 <body>
-<c:import page="/WEB-INF/views/common/header.jsp"/>
+<jsp:include page="/WEB-INF/views/common/header.jsp"/>
+
+<c:set var="authUser" value="${sessionScope.authUser}"/>
+<c:set var="listAction" value="${mine ? '/resources/mine' : '/resources'}"/>
 
 <main>
     <h1><c:if test="${mine}">My </c:if>Resources</h1>
@@ -19,55 +23,63 @@
         <p class="toast success">Resource removed successfully.</p>
     </c:if>
     <c:if test="${param.deleteRejected == '1'}">
-        <p class="toast error">This resource cannot be deleted because it has active reservations or completed exchange history.</p>
+        <p class="toast error">This resource cannot be deleted because it has active reservations, pending waitlist claims or completed exchange history.</p>
     </c:if>
     <c:if test="${not empty error}">
         <p class="toast error"><c:out value="${error}"/></p>
     </c:if>
 
     <div class="toolbar">
-        <form method="get" action="${pageContext.request.contextPath}/resources">
-            <input type="hidden" name="page" value="1"/>
-            <label>Search <input type="text" name="q" value="${q}" placeholder="Title or description"></label>
-            <label>Category
-                <select name="category">
-                    <option value="">All</option>
-                    <c:forEach items="${categories}" var="category">
-                        <option value="${category.id}" <c:if test="${category.id == category}">selected</c:if>><c:out value="${category.name}"/></option>
-                    </c:forEach>
-                </select>
-            </label>
-            <label>Condition
-                <select name="condition">
-                    <option value="">All</option>
-                    <c:forEach items="${conditions}" var="condition">
-                        <option value="${condition}" <c:if test="${condition == condition}">selected</c:if>><c:out value="${condition}"/></option>
-                    </c:forEach>
-                </select>
-            </label>
-            <label>Availability
-                <select name="status">
-                    <option value="">All</option>
-                    <c:forEach items="${statuses}" var="status">
-                        <option value="${status}" <c:if test="${status == status}">selected</c:if>><c:out value="${status}"/></option>
-                    </c:forEach>
-                </select>
-            </label>
-            <button type="submit">Filter</button>
-            <a href="${pageContext.request.contextPath}/resources" class="btn secondary">Clear</a>
-        </form>
-        <c:if test="${not empty sessionScope.authUser}">
-            <a href="${pageContext.request.contextPath}/resources/publish" class="btn">+ Publish a resource</a>
+        <c:if test="${not mine}">
+            <form method="get" action="${pageContext.request.contextPath}/resources">
+                <input type="hidden" name="page" value="1"/>
+                <label>Search <input type="text" name="q" value="<c:out value='${q}'/>" placeholder="Title or description"></label>
+                <label>Category
+                    <select name="category">
+                        <option value="">All</option>
+                        <c:forEach items="${categories}" var="cat">
+                            <option value="${cat.id}" <c:if test="${cat.id == category}">selected</c:if>><c:out value="${cat.name}"/></option>
+                        </c:forEach>
+                    </select>
+                </label>
+                <label>Condition
+                    <select name="condition">
+                        <option value="">All</option>
+                        <c:forEach items="${conditions}" var="cond">
+                            <option value="${cond}" <c:if test="${cond == condition}">selected</c:if>><c:out value="${cond}"/></option>
+                        </c:forEach>
+                    </select>
+                </label>
+                <label>Availability
+                    <select name="status">
+                        <option value="">All</option>
+                        <c:forEach items="${statuses}" var="state">
+                            <option value="${state}" <c:if test="${state == status}">selected</c:if>><c:out value="${state}"/></option>
+                        </c:forEach>
+                    </select>
+                </label>
+                <button type="submit">Filter</button>
+                <a href="${pageContext.request.contextPath}/resources" class="btn secondary">Clear</a>
+            </form>
         </c:if>
+        <a href="${pageContext.request.contextPath}/resources/publish" class="btn">+ Publish a resource</a>
     </div>
 
-    <c:set var="totalPages" value="${total % limit == 0 ? total div limit : total div limit + 1}"/>
+    <c:set var="totalPages" value="${(total + limit - 1) div limit}"/>
     <c:if test="${total == 0}">
         <div class="empty">
-            <p>No resources match your search.</p>
-            <c:if test="${not empty q or not empty category or not empty condition or not empty status}">
-                <p><a href="${pageContext.request.contextPath}/resources?${filterQuery}">Clear filters and browse all resources</a></p>
-            </c:if>
+            <c:choose>
+                <c:when test="${mine}">
+                    <p>You have not published any resources yet.</p>
+                    <p><a href="${pageContext.request.contextPath}/resources/publish">Publish your first resource</a></p>
+                </c:when>
+                <c:otherwise>
+                    <p>No resources match your search.</p>
+                    <c:if test="${not empty q or not empty category or not empty condition or not empty status}">
+                        <p><a href="${pageContext.request.contextPath}/resources">Clear filters and browse all resources</a></p>
+                    </c:if>
+                </c:otherwise>
+            </c:choose>
         </div>
     </c:if>
     <c:if test="${total > 0}">
@@ -92,7 +104,7 @@
                         <div class="actions">
                             <a href="${pageContext.request.contextPath}/resources/edit?id=${resource.id}">Edit</a>
                             <form class="delete-form" method="post" action="${pageContext.request.contextPath}/resources/delete">
-                                <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}"/>
+                                <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.csrfToken}'/>"/>
                                 <input type="hidden" name="id" value="${resource.id}"/>
                                 <button type="submit" onclick="return confirm('Delete this resource?')">Delete</button>
                             </form>
@@ -103,21 +115,22 @@
         </div>
         <div class="pagination">
             <c:if test="${page > 1}">
-                <a href="${pageContext.request.contextPath}/resources?${filterQuery}&amp;page=${page - 1}">Previous</a>
+                <a href="${pageContext.request.contextPath}${listAction}?${filterQuery}&amp;page=${page - 1}">Previous</a>
             </c:if>
             <c:if test="${page <= 1}">
                 <span class="disabled">Previous</span>
             </c:if>
-            <span>Page <b>${page}</b> of <b>${totalPages}</b></span>
+            <span>Page <b>${page}</b> of <b><fmt:formatNumber value="${totalPages}" maxFractionDigits="0"/></b></span>
             <c:if test="${hasNext}">
-                <a href="${pageContext.request.contextPath}/resources?${filterQuery}&amp;page=${page + 1}">Next</a>
+                <a href="${pageContext.request.contextPath}${listAction}?${filterQuery}&amp;page=${page + 1}">Next</a>
             </c:if>
             <c:if test="${not hasNext}">
                 <span class="disabled">Next</span>
             </c:if>
         </div>
     </c:if>
+</main>
 
-<c:import page="/WEB-INF/views/common/footer.jsp"/>
+<jsp:include page="/WEB-INF/views/common/footer.jsp"/>
 </body>
 </html>

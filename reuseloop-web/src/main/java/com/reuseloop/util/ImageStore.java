@@ -71,7 +71,7 @@ public final class ImageStore {
             throw new IllegalArgumentException("No image file was provided.");
         }
 
-        String extension = extensionOf(submittedFileName);
+        String extension = canonicalExtension(extensionOf(submittedFileName));
         if (!ALLOWED_EXTENSIONS.contains(extension)) {
             throw new IllegalArgumentException(
                     "Only JPG, PNG and WEBP images are allowed.");
@@ -120,12 +120,37 @@ public final class ImageStore {
         return Files.exists(pathOf(fileName));
     }
 
+    /**
+     * Removes a stored image. Used to discard an upload that was accepted by
+     * the image validator but rejected later by resource validation, so failed
+     * submissions do not leave orphaned files behind. Missing files and unsafe
+     * names are ignored.
+     */
+    public void delete(String fileName) {
+        if (fileName == null || fileName.isBlank()) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(pathOf(fileName));
+        } catch (IllegalArgumentException | IOException exception) {
+            // Best-effort cleanup only; never fail the user's request for it.
+        }
+    }
+
     private static String extensionOf(String fileName) {
         int dot = fileName.lastIndexOf('.');
         if (dot <= 0 || dot == fileName.length() - 1) {
             return "";
         }
         return fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * JPEG may be submitted as {@code .jpg} or {@code .jpeg}; both are stored
+     * with the canonical {@code .jpg} extension detected from the content.
+     */
+    private static String canonicalExtension(String extension) {
+        return "jpeg".equals(extension) ? "jpg" : extension;
     }
 
     /**

@@ -130,6 +130,36 @@ class ImageStoreTest {
         assertTrue(fileName.endsWith(".jpg"));
     }
 
+    @Test
+    void acceptsJpegExtension() throws Exception {
+        ImageStore store = new ImageStore(tempDir);
+        byte[] jpg = jpgBytes();
+
+        String fileName = store.saveStream("photo.jpeg", new ByteArrayInputStream(jpg),
+                jpg.length);
+
+        // Both .jpg and .jpeg are stored with the canonical detected extension.
+        assertTrue(fileName.endsWith(".jpg"));
+        assertTrue(Files.isRegularFile(tempDir.resolve(fileName)));
+    }
+
+    @Test
+    void deleteRemovesStoredFileAndIgnoresUnsafeNames() throws Exception {
+        ImageStore store = new ImageStore(tempDir);
+        byte[] jpg = jpgBytes();
+        String fileName = store.saveStream("photo.jpg",
+                new ByteArrayInputStream(jpg), jpg.length);
+
+        assertTrue(store.exists(fileName));
+        store.delete(fileName);
+        assertFalse(store.exists(fileName));
+
+        // Unsafe or missing names must never escape the upload directory.
+        store.delete("../outside.jpg");
+        store.delete(null);
+        store.delete("");
+    }
+
     private static byte[] jpgBytes() {
         // JPEG SOI marker + APP0.
         return new byte[] { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF,

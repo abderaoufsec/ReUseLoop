@@ -5,8 +5,10 @@ module. Students and university departments will publish, discover, request,
 reserve and exchange reusable resources.
 
 This repository currently contains the working MVC prototype, the PostgreSQL
-schema/connection layer and Milestone 2 authentication and authorization.
-Resource management, reservations and notifications are not implemented yet.
+schema/connection layer, Milestone 2 authentication and authorization,
+Milestone 3 resource management, and the Milestone 4 reservation and FIFO
+waiting-list engine. Pickup codes, exchange history, notifications and the REST
+API are planned for later milestones.
 
 ## Technology stack
 
@@ -71,9 +73,14 @@ The tests verify:
 - Resource creation, editing and deletion with ownership, staff and admin
   authorization.
 - Resource search, filtering and pagination against PostgreSQL.
-- Deletion rejection for resources with active reservations or exchange
-  history.
-- CSRF protection on publish, edit and delete.
+- Deletion rejection for resources with active reservations, pending waitlist
+  claims or exchange history.
+- Reservation creation, FIFO waiting-list promotion, cancellation and
+  expiration against PostgreSQL.
+- Concurrency tests proving that simultaneous claims produce exactly one
+  active reservation and that duplicate claims cannot bypass the queue.
+- CSRF protection on publish, edit, delete, claim, cancel and reject
+  operations.
 
 Database integration tests are enabled only when `REUSELOOP_DB_URL` is present
 in the environment. The integration tests clean up the users they create.
@@ -108,6 +115,14 @@ Full instructions are in [`database/README.md`](database/README.md). Summary:
    & "C:\Program Files\PostgreSQL\18\bin\psql.exe" `
        -U reuseloop_app -h localhost -p 5432 -d reuseloop `
        -v ON_ERROR_STOP=1 -f database/02_seed_categories.sql
+
+   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" `
+       -U reuseloop_app -h localhost -p 5432 -d reuseloop `
+       -v ON_ERROR_STOP=1 -f database/04_add_item_quantity_and_image.sql
+
+   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" `
+       -U reuseloop_app -h localhost -p 5432 -d reuseloop `
+       -v ON_ERROR_STOP=1 -f database/05_borrowing_engine.sql
 
    Remove-Item Env:PGPASSWORD
    ```
@@ -175,6 +190,41 @@ visitors are redirected to login.
 - Ownership and department authorization are enforced in the service layer
   from the server-side session; browser-supplied ids or roles are never
   trusted.
+
+## Reservations and waiting list (Milestone 4)
+
+An available resource can be reserved immediately. When a resource already has
+an active reservation, a new request joins the FIFO waiting list. When the
+active reservation is cancelled or expires, the oldest eligible pending claim
+is promoted automatically.
+
+| Route | Method | Access | Description |
+|---|---|---|---|
+| `/resources/claim` | POST | Any authenticated user except the owner | Reserve an available resource or join its waiting list. CSRF-protected. |
+| `/claims/mine` | GET | Any authenticated user | Claims and waiting-list entries for the current user. |
+| `/claims/cancel` | POST | Claimant, owner, matching staff or admin | Cancel a pending claim. CSRF-protected. |
+| `/claims/queue?itemId=` | GET | Owner, matching department staff or admin | FIFO waiting-list view. |
+| `/claims/reject` | POST | Owner, matching staff or admin | Reject a pending claim. CSRF-protected. |
+| `/reservations/mine` | GET | Any authenticated user | Active and historical reservations for the current user. |
+| `/reservations/cancel` | POST | Holder, owner, matching staff or admin | Cancel an active reservation. CSRF-protected. |
+
+Reservation guarantees:
+
+- The service locks the item row with `SELECT ... FOR UPDATE` before reading or
+  changing claims and reservations.
+- The partial unique index `ux_reservations_one_active_per_item` is a second,
+  database-level guard against duplicate active reservations.
+- Pending claims are ordered by `(created_at, id)` using
+  `ix_claims_item_fifo`.
+- `ux_claims_pending_item_claimant` prevents duplicate pending claims from the
+  same user.
+- Reservations expire after 48 hours. A background worker runs every five
+  minutes, and claim attempts also expire a due reservation lazily before
+  deciding availability.
+- A listing is reserved as one bundle; `quantity` is the number of identical
+  units offered together, not a count of independently reservable copies.
+- Resource deletion is rejected while active reservations, pending claims or
+  exchange history exist.
 
 ## Deploy to a standalone Tomcat 10.1
 
@@ -272,13 +322,26 @@ reuseloop-web/
 │   │   │   │   ├── ResourceDeleteServlet.java
 │   │   │   │   ├── ResourceMineServlet.java
 │   │   │   │   ├── StaffResourceServlet.java
-│   │   │   │   └── ImageServlet.java
+│   │   │   │   ├── ImageServlet.java
+│   │   │   │   ├── ResourceClaimServlet.java
+│   │   │   │   ├── ClaimCancelServlet.java
+│   │   │   │   ├── ClaimRejectServlet.java
+│   │   │   │   ├── ClaimQueueServlet.java
+│   │   │   │   ├── MyClaimsServlet.java
+│   │   │   │   ├── MyReservationsServlet.java
+│   │   │   │   └── ReservationCancelServlet.java
 │   │   │   ├── dao/
 │   │   │   │   ├── UserDao.java
 │   │   │   │   ├── JdbcUserDao.java
 │   │   │   │   ├── ResourceDao.java
 │   │   │   │   ├── JdbcResourceDao.java
-│   │   │   │   └── ResourceCriteria.java
+│   │   │   │   ├── ResourceCriteria.java
+│   │   │   │   ├── ClaimDao.java
+│   │   │   │   ├── JdbcClaimDao.java
+│   │   │   │   ├── ReservationDao.java
+│   │   │   │   └── JdbcReservationDao.java
+│   │   │   ├── listener/
+│   │   │   │   └── ReservationExpiryListener.java
 │   │   │   ├── filter/
 │   │   │   │   ├── CharacterEncodingFilter.java
 │   │   │   │   ├── AuthenticationFilter.java
@@ -290,19 +353,36 @@ reuseloop-web/
 │   │   │   │   ├── UserCredentials.java
 │   │   │   │   ├── Category.java
 │   │   │   │   ├── Resource.java
-│   │   │   │   └── ResourceInput.java
+│   │   │   │   ├── ResourceInput.java
+│   │   │   │   ├── Claim.java
+│   │   │   │   ├── ClaimStatus.java
+│   │   │   │   ├── ClaimResult.java
+│   │   │   │   ├── ClaimQueue.java
+│   │   │   │   ├── Reservation.java
+│   │   │   │   ├── ReservationStatus.java
+│   │   │   │   ├── BorrowingState.java
+│   │   │   │   └── LockedItem.java
 │   │   │   ├── service/
 │   │   │   │   ├── AuthService.java
 │   │   │   │   ├── ValidationException.java
 │   │   │   │   ├── AuthenticationException.java
 │   │   │   │   ├── ResourceService.java
+│   │   │   │   ├── ReservationService.java
 │   │   │   │   ├── ResourceNotFoundException.java
 │   │   │   │   ├── AuthorizationException.java
+│   │   │   │   ├── ClaimConflictException.java
+│   │   │   │   ├── ClaimNotFoundException.java
+│   │   │   │   ├── ReservationConflictException.java
+│   │   │   │   ├── ReservationNotAllowedException.java
+│   │   │   │   ├── ReservationNotFoundException.java
 │   │   │   │   └── ResourceDeletionRejectedException.java
 │   │   │   ├── util/
 │   │   │       ├── Database.java
 │   │   │       ├── DatabaseConfig.java
 │   │   │       ├── DataSourceFactory.java
+│   │   │       ├── JdbcTransactionRunner.java
+│   │   │       ├── TransactionRunner.java
+│   │   │       ├── TransactionWork.java
 │   │   │       ├── PasswordHasher.java
 │   │   │       ├── AuthSession.java
 │   │   │       └── CsrfToken.java
@@ -319,6 +399,11 @@ reuseloop-web/
 │   │               ├── register.jsp
 │   │               ├── error.jsp
 │   │               ├── admin/dashboard.jsp
+│   │               ├── claims/
+│   │               │   ├── mine.jsp
+│   │               │   └── queue.jsp
+│   │               ├── reservations/
+│   │               │   └── mine.jsp
 │   │               ├── resources/
 │   │               │   ├── detail.jsp
 │   │               │   ├── edit.jsp
@@ -351,8 +436,8 @@ Planned packages: `controller`, `service`, `dao`, `model`, `filter`, `util`.
 - Roles are read from the database and never accepted from a form or query
   parameter. Public registration creates students only.
 - Login rotates the session identifier; logout invalidates the session.
-- CSRF tokens protect login, registration, logout and future state-changing
-  operations.
+- CSRF tokens protect login, registration, logout and all resource, claim and
+  reservation state-changing operations.
 - JSP views stay under `WEB-INF/views` and are reached only through
   controllers.
 - Authentication and role checks are enforced by server-side filters and must
@@ -371,8 +456,11 @@ Planned packages: `controller`, `service`, `dao`, `model`, `filter`, `util`.
 - **Milestone 3 — resource management:** complete (publication, owner/staff/admin
   management, search, filtering, pagination, resource details, image upload,
   tests).
-- **Milestone 4 and later:** not started. Reservations, waiting lists, REST API
-  and notifications are still to come.
+- **Milestone 4 — reservations and borrowing engine:** complete (claims, FIFO
+  waiting list, atomic active reservations, cancellation, expiration,
+  owner/staff queue management, concurrency tests).
+- **Milestone 5 and later:** not started. Pickup codes, fulfilment, exchange
+  history, REST API and notifications are still to come.
 
 ## Manual actions still required
 

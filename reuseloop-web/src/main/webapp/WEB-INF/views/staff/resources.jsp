@@ -1,16 +1,17 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>ReUseLoop - Department Resources</title>
-    <c:import page="/WEB-INF/views/common/styles.jsp"/>
+    <jsp:include page="/WEB-INF/views/common/styles.jsp"/>
 </head>
 <body>
-<c:import page="/WEB-INF/views/common/header.jsp"/>
+<jsp:include page="/WEB-INF/views/common/header.jsp"/>
 
 <c:set var="contextPath" value="${pageContext.request.contextPath}"/>
 <c:set var="authUser" value="${sessionScope.authUser}"/>
@@ -19,6 +20,9 @@
 <main>
     <h1>Department Resources</h1>
     <p>Resources owned by members of your department. Staff and administrators may manage these resources.</p>
+    <c:if test="${not empty department}">
+        <p class="meta">Department: <strong><c:out value="${department}"/></strong></p>
+    </c:if>
 
     <c:if test="${not empty error}">
         <p class="toast error"><c:out value="${error}"/></p>
@@ -28,7 +32,7 @@
         <a href="${contextPath}/resources/publish" class="btn">+ Publish a resource</a>
     </div>
 
-    <c:set var="totalPages" value="${total % limit == 0 ? total div limit : total div limit + 1}"/>
+    <c:set var="totalPages" value="${(total + limit - 1) div limit}"/>
     <c:if test="${total == 0}">
         <div class="empty">
             <p>No resources published in your department yet.</p>
@@ -56,7 +60,7 @@
                         <div class="actions">
                             <a href="${contextPath}/resources/edit?id=${resource.id}">Edit</a>
                             <form class="delete-form" method="post" action="${contextPath}/resources/delete">
-                                <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}"/>
+                                <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.csrfToken}'/>"/>
                                 <input type="hidden" name="id" value="${resource.id}"/>
                                 <button type="submit" class="delete" onclick="return confirm('Delete this resource?')">Delete</button>
                             </form>
@@ -66,15 +70,23 @@
             </c:forEach>
         </div>
         <div class="pagination">
+            <c:url var="previousUrl" value="/staff/resources">
+                <c:param name="department" value="${department}"/>
+                <c:param name="page" value="${page - 1}"/>
+            </c:url>
+            <c:url var="nextUrl" value="/staff/resources">
+                <c:param name="department" value="${department}"/>
+                <c:param name="page" value="${page + 1}"/>
+            </c:url>
             <c:if test="${page > 1}">
-                <a href="${contextPath}/staff/resources?department=${department}&amp;page=${page - 1}">Previous</a>
+                <a href="${previousUrl}">Previous</a>
             </c:if>
             <c:if test="${page <= 1}">
                 <span class="disabled">Previous</span>
             </c:if>
-            <span>Page <b>${page}</b> of <b>${totalPages}</b></span>
+            <span>Page <b>${page}</b> of <b><fmt:formatNumber value="${totalPages}" maxFractionDigits="0"/></b></span>
             <c:if test="${hasNext}">
-                <a href="${contextPath}/staff/resources?department=${department}&amp;page=${page + 1}">Next</a>
+                <a href="${nextUrl}">Next</a>
             </c:if>
             <c:if test="${not hasNext}">
                 <span class="disabled">Next</span>
@@ -82,6 +94,6 @@
         </div>
     </c:if>
 
-<c:import page="/WEB-INF/views/common/footer.jsp"/>
+<jsp:include page="/WEB-INF/views/common/footer.jsp"/>
 </body>
 </html>

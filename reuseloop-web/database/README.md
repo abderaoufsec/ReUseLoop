@@ -102,6 +102,12 @@ $env:PGPASSWORD =
     -v ON_ERROR_STOP=1 `
     -f database/04_add_item_quantity_and_image.sql
 
+# Milestone 4: supporting indexes and semantics for the borrowing engine.
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" `
+    -U reuseloop_app -h localhost -p 5432 -d reuseloop `
+    -v ON_ERROR_STOP=1 `
+    -f database/05_borrowing_engine.sql
+
 Remove-Item Env:PGPASSWORD
 ```
 
@@ -129,9 +135,10 @@ mvn clean test package
 ```
 
 The integration tests are enabled when `REUSELOOP_DB_URL` is present. They
-verify the real connection, required tables, foreign keys, partial indexes and
-the one-active-reservation-per-item invariant. The reservation test runs in a
-transaction that is always rolled back.
+verify the real connection, required tables, foreign keys, partial indexes,
+the one-active-reservation-per-item invariant, FIFO promotion, duplicate-claim
+rejection and concurrent claims. Each test creates its own isolated fixture and
+removes it afterwards.
 
 ## Schema overview
 
@@ -139,7 +146,7 @@ transaction that is always rolled back.
 |---|---|
 | `users` | Students, department staff and administrators; hashed passwords only |
 | `categories` | Controlled item classification |
-| `items` | One physical item/copy per row, owned by a user |
+| `items` | One listing per row, owned by a user; `quantity` is the bundle size |
 | `claims` | FIFO requests/waiting-list entries for an item |
 | `reservations` | Active and historical holds on an item |
 | `exchange_history` | Immutable completed-exchange audit trail |
@@ -196,3 +203,25 @@ already-applied script.
 `database/04_add_item_quantity_and_image.sql` is the Milestone 3 migration: it
 adds a `quantity` column and an optional `image_url` column to `items`. Existing
 rows keep their data and receive a default quantity of 1.
+
+`database/05_borrowing_engine.sql` is the Milestone 4 migration. The core
+`claims` and `reservations` tables and their constraints already exist in
+`01_schema.sql`; this script only adds read indexes for queue and reservation
+history and documents the reservable-bundle semantics. It is safe to re-run.
+
+### Reservation semantics
+
+- A listing is reserved as one indivisible bundle. `items.quantity` describes
+  how many identical units the listing contains; it is not a count of
+  independently reservable copies.
+- At most one active reservation may exist per item
+  (`ux_reservations_one_active_per_item`).
+- `ReservationService` locks the `items` row with `SELECT ... FOR UPDATE` for
+  every claim, cancel, reject and expiry operation, so claims serialize per
+  item.
+- Pending claims are promoted in `(created_at, id)` order when a reservation is
+  cancelled or expires.
+- Reservations last 48 hours. Expiry runs in a background listener every five
+  minutes and lazily on claim attempts.
+- Resource deletion is rejected while active reservations, pending claims or
+  exchange history exist.

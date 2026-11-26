@@ -144,9 +144,10 @@ public final class JdbcResourceDao implements ResourceDao {
                 }
 
                 long reservations = countActiveReservations(connection, id);
+                long pendingClaims = countPendingClaims(connection, id);
                 long exchanges = countExchangeHistory(connection, id);
 
-                if (reservations > 0 || exchanges > 0) {
+                if (reservations > 0 || pendingClaims > 0 || exchanges > 0) {
                     connection.rollback();
                     return false;
                 }
@@ -257,6 +258,16 @@ public final class JdbcResourceDao implements ResourceDao {
             return countExchangeHistory(connection, itemId);
         } catch (SQLException exception) {
             throw new DataAccessException("Could not count exchange history", exception);
+        }
+    }
+
+    long countPendingClaims(Connection connection, long itemId) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM claims WHERE item_id = ? AND status = 'pending'";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, itemId);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? result.getLong(1) : 0L;
+            }
         }
     }
 

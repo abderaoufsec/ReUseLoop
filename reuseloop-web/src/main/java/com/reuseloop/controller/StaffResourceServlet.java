@@ -1,6 +1,7 @@
 package com.reuseloop.controller;
 
 import java.io.IOException;
+import java.util.List;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -26,6 +27,8 @@ public class StaffResourceServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
     private static final String LIST_VIEW = "/WEB-INF/views/staff/resources.jsp";
     private static final int DEFAULT_LIMIT = 12;
+    private static final int MAX_LIMIT = 100;
+    private static final int MAX_PAGE = 100_000;
 
     private transient volatile ResourceService resourceService;
 
@@ -53,14 +56,21 @@ public class StaffResourceServlet extends HttpServlet {
         int limit = readLimit(request.getParameter("size"));
 
         // Staff may only manage their own department; administrators see all.
-        String department = user.isAdmin() && request.getParameter("department") != null
-                ? request.getParameter("department")
-                : user.department();
+        String department = user.isAdmin()
+                ? trimToNull(request.getParameter("department"))
+                : trimToNull(user.department());
 
-        ResourceCriteria criteria = new ResourceCriteria(
-                null, null, null, null, department, null, (page - 1) * limit, limit);
-
-        PagedResult<Resource> pageResult = resourceService().listResources(criteria, user);
+        PagedResult<Resource> pageResult;
+        if (!user.isAdmin() && department == null) {
+            // A staff account without a department has no department scope and
+            // must not accidentally see every resource in this view.
+            pageResult = new PagedResult<>(List.of(), 0, 0, limit);
+        } else {
+            ResourceCriteria criteria = new ResourceCriteria(
+                    null, null, null, null, department, null,
+                    (page - 1) * limit, limit);
+            pageResult = resourceService().listResources(criteria, user);
+        }
 
         request.setAttribute("resources", pageResult.items());
         request.setAttribute("total", pageResult.total());
@@ -72,21 +82,34 @@ public class StaffResourceServlet extends HttpServlet {
         request.setAttribute("departmentView", true);
         request.setAttribute("department", department == null ? "" : department);
         request.setAttribute("isAdmin", user.isAdmin());
+        request.setAttribute("csrfToken",
+                com.reuseloop.util.CsrfToken.getOrCreate(request.getSession(true)));
 
         request.getRequestDispatcher(LIST_VIEW).forward(request, response);
     }
 
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     private static int readPage(String value) {
         int page = parseInt(value, 1);
-        return page < 1 ? 1 : page;
+        if (page < 1) {
+            return 1;
+        }
+        return Math.min(page, MAX_PAGE);
     }
 
     private static int readLimit(String value) {
         int limit = parseInt(value, DEFAULT_LIMIT);
         if (limit < 1) {
-            limit = DEFAULT_LIMIT;
+            return DEFAULT_LIMIT;
         }
-        return limit;
+        return Math.min(limit, MAX_LIMIT);
     }
 
     private static int parseInt(String value, int defaultValue) {

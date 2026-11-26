@@ -28,6 +28,10 @@ public record User(
     // Explicit getters keep JSP/EL access straightforward while preserving
     // the immutable record model.
 
+    public long getId() {
+        return id;
+    }
+
     public String getEmail() {
         return email;
     }

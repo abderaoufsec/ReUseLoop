@@ -9,7 +9,7 @@ project and must use Jakarta EE, MVC, Maven, Apache Tomcat 10.1 and
 PostgreSQL.
 
 This document describes the target architecture and the decisions taken so
-far. It distinguishes explicitly between what exists today (Milestone 2) and
+far. It distinguishes explicitly between what exists today (Milestone 4) and
 what is planned.
 
 ## 2. Architectural principles
@@ -27,7 +27,7 @@ what is planned.
 - **Portable build.** Standard Maven WAR layout; no IDE-specific source
   folders and no container-specific compile dependencies.
 
-## 3. Current state (Milestone 2)
+## 3. Current state (Milestone 4)
 
 ```text
 Browser
@@ -42,13 +42,13 @@ Tomcat 10.1
   +--> Servlet controller
   |      |
   |      v
-  |    AuthService
+  |    ResourceService / ReservationService
   |      |
   |      v
-  |    UserDao / JdbcUserDao
+  |    ResourceDao / ClaimDao / ReservationDao
   |      |
   |      v
-  |    PostgreSQL (users, ...)
+  |    PostgreSQL (users, items, claims, reservations, ...)
   |
   +--> /WEB-INF/views/*.jsp
 ```
@@ -70,17 +70,19 @@ Implemented:
   allow-list, and a role-based authorization filter for the admin and staff
   areas.
 - Layered Model, DAO, Service, Controller and Filter code.
-- 53 automated tests covering hashing, validation, authentication,
-  authorization, session rotation, CSRF and the real database integration.
+- Automated tests covering hashing, validation, authentication,
+  authorization, session rotation, CSRF and real database integration.
 - Resource publication, owner/staff/admin management, search, filtering,
   pagination, resource details and optional image upload (Milestone 3).
+- Claims, FIFO waiting list, atomic active reservations, cancellation,
+  expiration and owner/staff queue management (Milestone 4).
 
 Not implemented yet:
 
 - Pooled connection pool (the current `DataSource` is not pooled).
 - User profile management, e-mail verification, password reset, account
   lockout and rate limiting.
-- Reservations, waiting lists, pickup codes, exchange history.
+- Pickup codes, fulfilment and exchange history (Milestone 5).
 - REST API and notifications.
 
 Public routes are `/`, `/login`, `/register` and `/assets/*`.
@@ -101,17 +103,25 @@ com.reuseloop
 └── util            Configuration, validation, hashing, JSON helpers
 ```
 
-Present after Milestone 2:
+Present after Milestone 4:
 
 ```text
 com.reuseloop
 ├── controller      RootRedirect, Home, Login, Register, Logout,
-│                   AdminDashboard, StaffDashboard
-├── service         AuthService, ValidationException, AuthenticationException
-├── dao             UserDao, JdbcUserDao, DataAccessException, DuplicateEmailException
-├── model           Role, UserStatus, User, UserCredentials
-├── filter          CharacterEncodingFilter, AuthenticationFilter, AuthorizationFilter
-└── util            Database, DatabaseConfig, DataSourceFactory, PasswordHasher,
+│                   AdminDashboard, StaffDashboard, resource controllers,
+│                   ResourceClaim, ClaimCancel, ClaimReject, ClaimQueue,
+│                   MyClaims, MyReservations, ReservationCancel
+├── service         AuthService, ResourceService, ReservationService and
+│                   domain exceptions
+├── dao             UserDao, ResourceDao, ClaimDao, ReservationDao and JDBC
+│                   implementations
+├── model           Role, User, Resource, Claim, Reservation, ClaimStatus,
+│                   ReservationStatus, ClaimResult, ClaimQueue, BorrowingState
+├── filter          CharacterEncodingFilter, AuthenticationFilter,
+│                   AuthorizationFilter
+├── listener        ReservationExpiryListener
+└── util            Database, DatabaseConfig, DataSourceFactory,
+                    TransactionRunner, JdbcTransactionRunner, PasswordHasher,
                     AuthSession, CsrfToken
 ```
 
@@ -220,17 +230,24 @@ This is implemented and enforced by the database:
    active reservations that have passed `expires_at`.
 5. **Pickup codes** are unique when present and stored only as hashes.
 
-Planned application-level behaviour (Milestone 5):
+Implemented application-level behaviour (Milestone 4):
 
-- A reservation attempt runs in a single database transaction.
-- The service either relies on the partial unique index and converts the
-  conflict into a friendly outcome, or locks the item row with
-  `SELECT ... FOR UPDATE` before inserting the reservation.
+- A reservation attempt runs in a single database transaction owned by
+  `ReservationService`.
+- The service locks the item row with `SELECT ... FOR UPDATE` before reading or
+  writing claims and reservations.
+- The partial unique index remains a backstop; a conflict is converted into a
+  friendly domain outcome.
 - Promotion from the FIFO queue happens in the same transaction that releases
   an item.
-- Acceptance tests issue concurrent reservation attempts against one item and
-  assert exactly one success; a Java-side `isAvailable()` check alone remains
-  unacceptable.
+- Cancellation and expiration use the same lock order and promotion path.
+- A background listener expires due reservations every five minutes; claim
+  attempts also expire a due reservation lazily.
+- Concurrency tests issue simultaneous claims against one item and assert
+  exactly one active reservation; a Java-side `isAvailable()` check alone is
+  never used.
+- `quantity` is listing bundle size. A listing is reserved as one unit; it is
+  not a count of independently reservable copies.
 
 ## 9. Authentication and authorization (Milestone 2)
 
@@ -279,7 +296,7 @@ Password policy: 10–128 characters with at least one letter and one digit.
 |---|---|
 | `/`, `/login`, `/register`, `/assets/*` | Public |
 | `/home` | Any active authenticated user |
-| `/resources/*` | Any active authenticated user |
+| `/resources/*`, `/claims/*`, `/reservations/*` | Any active authenticated user; ownership and department rules are enforced in services |
 | `/staff/*` | `STAFF` or `ADMIN` |
 | `/admin/*` | `ADMIN` |
 | `/logout` | Any active authenticated user (POST + CSRF) |
@@ -330,7 +347,11 @@ Password policy: 10–128 characters with at least one letter and one digit.
   state-changing endpoints (publish, edit, delete).
 - Errors: authentication failures are generic; unexpected errors produce a
   generic 400/403/404/405/500 page and are logged without credentials.
-- Pickup codes: generated randomly, stored hashed, single-use and expiring.
+- Reservations: item-row locking plus a partial unique index prevent duplicate
+  active holds; claimant identity always comes from the session; cancellation
+  and expiry run in locked transactions.
+- Pickup codes: planned for Milestone 5; generated randomly, stored hashed,
+  single-use and expiring.
 
 ## 11. Deployment topology
 
@@ -423,7 +444,9 @@ is acceptable for the current schema-focused milestone. A pooled
 implementation (for example HikariCP) can replace `DataSourceFactory` later
 without changing DAO or service code.
 
-**Revisit:** before load or concurrency features in Milestone 5.
+**Revisit:** before production load. The Milestone 4 concurrency tests already
+run against `PGSimpleDataSource`; the item-row lock, not the pool, provides
+correctness. Pooling would only improve throughput and connection reuse.
 
 ### ADR-007: One physical item per `items` row
 
@@ -480,19 +503,23 @@ also keeps the HTTP contract free of a privileged `role` parameter.
 | 1 | PostgreSQL schema, seed data, connection configuration, data-source layer, integration tests | Complete |
 | 2 | Registration, login/logout, password hashing, filters, roles | Complete |
 | 3 | Resource publication and owner management | Complete |
-| 4 | Search, filtering, resource details | Complete |
-| 5 | Reservation transactions, FIFO waiting list, concurrency tests | Not started |
-| 6 | Expiration, pickup codes, exchange history | Not started |
-| 7 | Admin dashboard, REST API, notifications | Not started |
+| 4 | Claims, FIFO waiting list, atomic reservations, cancellation, expiration, concurrency tests | Complete |
+| 5 | Pickup codes, fulfilment, exchange history | Not started |
+| 6 | Admin dashboard, REST API, notifications | Not started |
 
 Each milestone must leave a compiling, testable application with updated
 documentation.
 
-## 14. Known limitations at Milestone 3
+## 14. Known limitations at Milestone 4
 
 - Eclipse 2024-09 cannot select a Java 23 facet; the project uses level 22.
 - The `DataSource` is not pooled; it is suitable for development and tests,
   not production load.
+- A listing is reserved as a bundle. Independently reservable copies would
+  require a future `item_units` table and a per-unit reservation model.
+- Pickup codes, fulfilment and exchange history are deferred to Milestone 5.
+- Waiting-list promotion is visible on the user's claims page but does not yet
+  send a notification.
 - The schema is applied manually with numbered SQL scripts; there is no
   migration tool yet.
 - Sessions are stored in Tomcat memory; a multi-node deployment would need

@@ -8,12 +8,15 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import com.reuseloop.model.BorrowingState;
 import com.reuseloop.model.Resource;
 import com.reuseloop.model.User;
 import com.reuseloop.service.AuthorizationException;
+import com.reuseloop.service.ReservationService;
 import com.reuseloop.service.ResourceNotFoundException;
 import com.reuseloop.service.ResourceService;
 import com.reuseloop.util.AuthSession;
+import com.reuseloop.util.CsrfToken;
 
 /**
  * Shows the details of a single resource. Any authenticated user may view a
@@ -26,12 +29,19 @@ public class ResourceDetailServlet extends HttpServlet {
     private static final String DETAIL_VIEW = "/WEB-INF/views/resources/detail.jsp";
 
     private transient volatile ResourceService resourceService;
+    private transient volatile ReservationService reservationService;
 
     public ResourceDetailServlet() {
     }
 
     ResourceDetailServlet(ResourceService resourceService) {
+        this(resourceService, null);
+    }
+
+    ResourceDetailServlet(ResourceService resourceService,
+            ReservationService reservationService) {
         this.resourceService = resourceService;
+        this.reservationService = reservationService;
     }
 
     @Override
@@ -56,9 +66,19 @@ public class ResourceDetailServlet extends HttpServlet {
             return;
         }
 
+        BorrowingState borrowing = reservationService()
+                .getBorrowingState(id, user);
+
         String contextPath = requestContextPath(request);
         request.setAttribute("resource", resource);
         request.setAttribute("imageUrl", imageUrl(contextPath, resource));
+        request.setAttribute("activeReservation", borrowing.activeReservation());
+        request.setAttribute("myReservation", borrowing.myReservation());
+        request.setAttribute("myClaim", borrowing.myPendingClaim());
+        request.setAttribute("pendingCount", borrowing.pendingCount());
+        request.setAttribute("queuePosition", borrowing.queuePosition());
+        request.setAttribute("csrfToken",
+                CsrfToken.getOrCreate(request.getSession(true)));
         request.getRequestDispatcher(DETAIL_VIEW).forward(request, response);
     }
 
@@ -94,6 +114,20 @@ public class ResourceDetailServlet extends HttpServlet {
                 if (current == null) {
                     current = ResourceService.createDefault();
                     resourceService = current;
+                }
+            }
+        }
+        return current;
+    }
+
+    private ReservationService reservationService() {
+        ReservationService current = reservationService;
+        if (current == null) {
+            synchronized (this) {
+                current = reservationService;
+                if (current == null) {
+                    current = ReservationService.createDefault();
+                    reservationService = current;
                 }
             }
         }

@@ -309,6 +309,32 @@ class ResourceServiceTest {
                 () -> service.ensureCanManage(resource, otherStudent));
     }
 
+    @Test
+    void createResourceRejectsUnsafeImageReference() {
+        for (String unsafe : new String[] { "../escape.jpg", "folder/image.jpg",
+                "..", ".", "image script.jpg", "C:\\image.jpg" }) {
+            ResourceInput bad = new ResourceInput("Title", "Description", 1L,
+                    "good", "Building A", 1, unsafe);
+            ValidationException exception = assertThrows(
+                    ValidationException.class,
+                    () -> service.createResource(bad, owner));
+            assertTrue(exception.getErrors().containsKey("imageUrl"),
+                    "Expected rejection of: " + unsafe);
+        }
+    }
+
+    @Test
+    void staffWithoutDepartmentCannotManageAnyResource() {
+        User departmentlessStaff = new User(8, "nodept-staff@example.test",
+                "No Department", Role.STAFF, UserStatus.ACTIVE, null, NOW);
+
+        Resource resource = new Resource(1, owner.id(), 1L, "T", "D", "good",
+                "available", "L", 1, null, NOW, NOW, "Books", "Computer Science");
+
+        assertThrows(AuthorizationException.class,
+                () -> service.ensureCanManage(resource, departmentlessStaff));
+    }
+
     private static final class FakeResourceDao implements ResourceDao {
 
         private final Map<Long, Resource> resources = new LinkedHashMap<>();

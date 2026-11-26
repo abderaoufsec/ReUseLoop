@@ -33,6 +33,15 @@
     .badge.reserved { background: #e7f0fb; color: #1d5ba3; }
     .badge.claimed { background: #fbeaea; color: #8b2a2a; }
     .badge.withdrawn { background: #eaeaea; color: #777; }
+    .badge.pending, .badge.warn { background: #fff7e6; color: #7a5a00; }
+    .badge.approved, .badge.active { background: #e7f0fb; color: #1d5ba3; }
+    .badge.rejected, .badge.cancelled, .badge.expired { background: #eaeaea; color: #666; }
+    .badge.fulfilled { background: #e7f7ec; color: #1b6b3b; }
+    .btn { display: inline-block; padding: 0.5rem 1rem; border: 1px solid #0b5ed7; background: #0b5ed7; color: #fff; border-radius: 4px; text-decoration: none; cursor: pointer; font-size: 0.9rem; }
+    .btn:hover { opacity: 0.9; }
+    .btn.secondary { background: #fff; color: #0b5ed7; }
+    textarea { padding: 0.5rem; border: 1px solid #ccc; border-radius: 4px; font-family: inherit; }
+    label { display: block; margin: 0.5rem 0 0.25rem 0; font-size: 0.9rem; color: #444; }
     .actions { margin-top: 0.75rem; display: flex; gap: 0.5rem; }
     .actions a { text-decoration: none; font-size: 0.85rem; padding: 0.3rem 0.6rem; border-radius: 4px; border: 1px solid #0b5ed7; color: #0b5ed7; }
     .actions a.delete { color: #b3261e; border-color: #b3261e; }

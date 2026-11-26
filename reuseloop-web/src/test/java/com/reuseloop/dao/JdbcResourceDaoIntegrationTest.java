@@ -158,6 +158,66 @@ class JdbcResourceDaoIntegrationTest {
     }
 
     @Test
+    void searchFiltersAcrossCategoryConditionStatusAndDepartment() throws SQLException {
+        String department = "DAO Department " + uuid();
+        long staffDeptOwner = insertUser("dao-filter-cs-" + uuid(), "CS Owner",
+                "student", department);
+        long physicsOwner = insertUser("dao-filter-phy-" + uuid(), "Physics Owner",
+                "student", department);
+        long catA = insertCategory("DAO Filter A " + uuid(), "dao-filter-a");
+        long catB = insertCategory("DAO Filter B " + uuid(), "dao-filter-b");
+
+        Resource laptop = dao.insert(new Resource(0, staffDeptOwner, catA,
+                "Alpha Laptop", "A fast laptop", "good", "available", "Lab", 1,
+                null, null, null, null, null));
+        Resource cotton = dao.insert(new Resource(0, staffDeptOwner, catA,
+                "100% Cotton", "Literal percent sign", "good", "available", "Lab",
+                1, null, null, null, null, null));
+        Resource otherCotton = dao.insert(new Resource(0, physicsOwner, catB,
+                "100X Cotton", "Should not match a literal percent search", "good",
+                "available", "Lab", 1, null, null, null, null, null));
+        Resource beta = dao.insert(new Resource(0, physicsOwner, catB,
+                "Beta Chair", "A chair", "good", "available", "Hall", 1,
+                null, null, null, null, null));
+
+        dao.update(new Resource(beta.id(), physicsOwner, catB, beta.title(),
+                beta.description(), beta.itemCondition(), "withdrawn", beta.location(),
+                beta.quantity(), null, beta.createdAt(), beta.updatedAt(),
+                "DAO Filter B", department));
+
+        try {
+            assertEquals(2, dao.count(new ResourceCriteria(
+                    null, catA, null, null, null, null, 0, 100)));
+            assertEquals(2, dao.count(new ResourceCriteria(
+                    null, null, "good", null, null, staffDeptOwner, 0, 100)));
+            assertEquals(1, dao.count(new ResourceCriteria(
+                    null, null, null, "withdrawn", null, physicsOwner, 0, 100)));
+            assertEquals(4, dao.count(new ResourceCriteria(
+                    null, null, null, null, department, null, 0, 100)));
+
+            // The percent sign must be treated literally, not as a wildcard.
+            List<Resource> literalPercent = dao.findPage(new ResourceCriteria(
+                    "100%", null, null, null, null, null, 0, 100));
+            assertEquals(1, literalPercent.size());
+            assertEquals("100% Cotton", literalPercent.get(0).title());
+
+            // Offset paging over a deterministic newest-first ordering.
+            List<Resource> firstPage = dao.findPage(new ResourceCriteria(
+                    null, catA, null, null, null, null, 0, 1));
+            List<Resource> secondPage = dao.findPage(new ResourceCriteria(
+                    null, catA, null, null, null, null, 1, 1));
+            assertEquals(1, firstPage.size());
+            assertEquals(1, secondPage.size());
+            assertFalse(firstPage.get(0).id() == secondPage.get(0).id());
+        } finally {
+            cleanup(new long[] { staffDeptOwner, physicsOwner },
+                    new long[] { laptop.id(), cotton.id(), otherCotton.id(), beta.id() },
+                    catA);
+            cleanup(new long[] {}, new long[] {}, catB);
+        }
+    }
+
+    @Test
     void categoryExists() throws SQLException {
         long categoryId = insertCategory("DAO Exists" + uuid(),
                 "dao-exists-" + uuid());

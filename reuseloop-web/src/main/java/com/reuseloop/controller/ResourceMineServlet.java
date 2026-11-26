@@ -14,6 +14,7 @@ import com.reuseloop.model.Resource;
 import com.reuseloop.model.User;
 import com.reuseloop.service.ResourceService;
 import com.reuseloop.util.AuthSession;
+import com.reuseloop.util.CsrfToken;
 
 /**
  * Lists the resources owned by the authenticated user ("my resources").
@@ -24,6 +25,8 @@ public class ResourceMineServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
     private static final String LIST_VIEW = "/WEB-INF/views/resources/list.jsp";
     private static final int DEFAULT_LIMIT = 12;
+    private static final int MAX_LIMIT = 100;
+    private static final int MAX_PAGE = 100_000;
 
     private transient volatile ResourceService resourceService;
 
@@ -58,6 +61,8 @@ public class ResourceMineServlet extends HttpServlet {
         request.setAttribute("hasPrevious", pageResult.hasPrevious());
         request.setAttribute("page", page);
         request.setAttribute("mine", true);
+        request.setAttribute("csrfToken",
+                CsrfToken.getOrCreate(request.getSession(true)));
         request.setAttribute("q", "");
         request.setAttribute("conditions",
                 java.util.List.of("new", "like_new", "good", "fair", "poor"));
@@ -69,15 +74,18 @@ public class ResourceMineServlet extends HttpServlet {
 
     private static int readPage(String value) {
         int page = parseInt(value, 1);
-        return page < 1 ? 1 : page;
+        if (page < 1) {
+            return 1;
+        }
+        return Math.min(page, MAX_PAGE);
     }
 
     private static int readLimit(String value) {
         int limit = parseInt(value, DEFAULT_LIMIT);
         if (limit < 1) {
-            limit = DEFAULT_LIMIT;
+            return DEFAULT_LIMIT;
         }
-        return limit;
+        return Math.min(limit, MAX_LIMIT);
     }
 
     private static int parseInt(String value, int defaultValue) {

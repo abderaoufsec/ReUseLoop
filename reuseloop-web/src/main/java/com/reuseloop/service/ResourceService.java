@@ -131,7 +131,8 @@ public class ResourceService {
             // result means the safe business rule blocked the deletion.
             throw new ResourceDeletionRejectedException(
                     "The resource cannot be deleted because it has active "
-                    + "reservations or completed exchange history.");
+                    + "reservations, pending waitlist claims or completed "
+                    + "exchange history.");
         }
     }
 
