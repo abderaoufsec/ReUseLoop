@@ -185,6 +185,43 @@ public final class JdbcClaimDao implements ClaimDao {
     }
 
     @Override
+    public int fulfil(Connection connection, long claimId, Long decidedById,
+            Instant decidedAt) throws SQLException {
+
+        String sql = """
+                UPDATE claims
+                SET status = 'fulfilled', decided_at = ?, decided_by_id = ?
+                WHERE id = ? AND status = 'approved'
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setTimestamp(1, Timestamp.from(decidedAt));
+            if (decidedById == null) {
+                statement.setNull(2, java.sql.Types.BIGINT);
+            } else {
+                statement.setLong(2, decidedById);
+            }
+            statement.setLong(3, claimId);
+            return statement.executeUpdate();
+        }
+    }
+
+    @Override
+    public int expirePendingForItem(Connection connection, long itemId,
+            Instant decidedAt) throws SQLException {
+
+        String sql = """
+                UPDATE claims
+                SET status = 'expired', decided_at = ?, decided_by_id = NULL
+                WHERE item_id = ? AND status = 'pending'
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setTimestamp(1, Timestamp.from(decidedAt));
+            statement.setLong(2, itemId);
+            return statement.executeUpdate();
+        }
+    }
+
+    @Override
     public long countPending(Connection connection, long itemId)
             throws SQLException {
         String sql = "SELECT COUNT(*) FROM claims"

@@ -23,6 +23,16 @@
         <p class="toast error"><c:out value="${param.error}"/></p>
     </c:if>
 
+    <c:if test="${not empty sessionScope.flashPickupCode}">
+        <div class="toast success">
+            <p><strong>Your new pickup code:</strong>
+                <code class="pickup-code"><c:out value="${sessionScope.flashPickupCode}"/></code></p>
+            <p>Show this code to the owner or department staff when you collect the item.
+                It is displayed only once; generate a new one if you lose it.</p>
+        </div>
+        <c:remove var="flashPickupCode" scope="session"/>
+    </c:if>
+
     <c:if test="${empty reservations}">
         <div class="empty">
             <p>You have no reservations yet.</p>
@@ -45,8 +55,36 @@
                         <c:if test="${reservation.active}">
                             <span><strong>Expires:</strong> <c:out value="${reservation.expiresAt}"/></span>
                         </c:if>
+                        <c:if test="${reservation.fulfilled}">
+                            <span><strong>Collected:</strong> <c:out value="${reservation.pickupConfirmedAt}"/></span>
+                        </c:if>
                     </div>
+
                     <c:if test="${reservation.active}">
+                        <c:if test="${reservation.pickupCodeSet}">
+                            <p>
+                                <span class="badge approved">pickup code ready</span>
+                                Code expires: <c:out value="${reservation.pickupCodeExpiresAt}"/>.
+                                <c:if test="${reservation.pickupCodeAttempts > 0}">
+                                    Failed attempts: <c:out value="${reservation.pickupCodeAttempts}"/>.
+                                </c:if>
+                            </p>
+                        </c:if>
+                        <c:if test="${not reservation.pickupCodeSet}">
+                            <p class="toast warn">No pickup code is active. Generate one to collect this item.</p>
+                        </c:if>
+
+                        <form method="post" action="${contextPath}/reservations/pickup-code" style="display:inline;">
+                            <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.csrfToken}'/>"/>
+                            <input type="hidden" name="id" value="${reservation.id}"/>
+                            <button type="submit" class="btn secondary">
+                                <c:choose>
+                                    <c:when test="${reservation.pickupCodeSet}">Generate new pickup code</c:when>
+                                    <c:otherwise>Generate pickup code</c:otherwise>
+                                </c:choose>
+                            </button>
+                        </form>
+
                         <form method="post" action="${contextPath}/reservations/cancel" style="display:inline;">
                             <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.csrfToken}'/>"/>
                             <input type="hidden" name="id" value="${reservation.id}"/>

@@ -19,6 +19,7 @@ import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.Test;
 
 import com.reuseloop.dao.ClaimDao;
+import com.reuseloop.dao.ExchangeHistoryDao;
 import com.reuseloop.dao.PagedResult;
 import com.reuseloop.dao.ReservationDao;
 import com.reuseloop.dao.ResourceCriteria;
@@ -147,6 +148,9 @@ class ResourceDetailServletTest {
                             (proxy, method, args) -> TestHttp.defaultValue(
                                     method.getReturnType())),
                     TestHttp.proxy(ReservationDao.class,
+                            (proxy, method, args) -> TestHttp.defaultValue(
+                                    method.getReturnType())),
+                    TestHttp.proxy(ExchangeHistoryDao.class,
                             (proxy, method, args) -> TestHttp.defaultValue(
                                     method.getReturnType())),
                     Clock.systemUTC());

@@ -38,7 +38,7 @@ class JspBeanPropertiesTest {
         assertProperties(Resource.class, "id", "ownerId", "categoryId", "title",
                 "description", "itemCondition", "status", "location", "quantity",
                 "imageUrl", "createdAt", "updatedAt", "categoryName",
-                "ownerDepartment", "available", "withdrawn");
+                "ownerDepartment", "available", "withdrawn", "claimed");
     }
 
     @Test
@@ -54,7 +54,17 @@ class JspBeanPropertiesTest {
         assertProperties(Reservation.class, "id", "itemId", "userId", "claimId",
                 "status", "statusValue", "expiresAt", "createdAt", "updatedAt",
                 "itemTitle", "ownerId", "claimantName", "active", "fulfilled",
-                "cancelled", "expired");
+                "cancelled", "expired", "pickupCodeHash",
+                "pickupCodeExpiresAt", "pickupCodeAttempts", "pickupConfirmedAt",
+                "pickupCodeSet");
+    }
+
+    @Test
+    void exchangeHistoryExposesThePropertiesUsedByTheViews() throws Exception {
+        assertProperties(ExchangeHistory.class, "id", "itemId", "reservationId",
+                "ownerId", "recipientId", "exchangeType", "pickupCodeVerified",
+                "notes", "exchangedAt", "createdAt", "itemTitle", "ownerName",
+                "recipientName", "pickup");
     }
 
     @Test

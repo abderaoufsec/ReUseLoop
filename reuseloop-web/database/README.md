@@ -108,6 +108,12 @@ $env:PGPASSWORD =
     -v ON_ERROR_STOP=1 `
     -f database/05_borrowing_engine.sql
 
+# Milestone 5: pickup-code and exchange-history supporting indexes.
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" `
+    -U reuseloop_app -h localhost -p 5432 -d reuseloop `
+    -v ON_ERROR_STOP=1 `
+    -f database/06_pickup_fulfilment.sql
+
 Remove-Item Env:PGPASSWORD
 ```
 
@@ -137,8 +143,9 @@ mvn clean test package
 The integration tests are enabled when `REUSELOOP_DB_URL` is present. They
 verify the real connection, required tables, foreign keys, partial indexes,
 the one-active-reservation-per-item invariant, FIFO promotion, duplicate-claim
-rejection and concurrent claims. Each test creates its own isolated fixture and
-removes it afterwards.
+rejection, concurrent claims, pickup-code hashing/attempt limiting and a
+completed handover that writes one `exchange_history` row. Each test creates
+its own isolated fixture and removes it afterwards.
 
 ## Schema overview
 
@@ -209,6 +216,11 @@ rows keep their data and receive a default quantity of 1.
 `01_schema.sql`; this script only adds read indexes for queue and reservation
 history and documents the reservable-bundle semantics. It is safe to re-run.
 
+`database/06_pickup_fulfilment.sql` is the Milestone 5 migration. Pickup-code
+columns and the `exchange_history` table already exist in `01_schema.sql`; this
+script adds supporting read indexes and documents the code and audit
+semantics. It is safe to re-run.
+
 ### Reservation semantics
 
 - A listing is reserved as one indivisible bundle. `items.quantity` describes
@@ -225,3 +237,20 @@ history and documents the reservable-bundle semantics. It is safe to re-run.
   minutes and lazily on claim attempts.
 - Resource deletion is rejected while active reservations, pending claims or
   exchange history exist.
+
+### Pickup and exchange semantics
+
+- Every active reservation receives a 24-hour pickup code, capped at the
+  reservation expiry. Only the SHA-256 hash is stored
+  (`reservations.pickup_code_hash`).
+- Rotating a code resets `pickup_code_attempts`; five incorrect attempts block
+  the current code until the recipient generates a new one.
+- Fulfilment is performed by the item owner, matching department staff or an
+  administrator, never by the recipient, and requires the reservation to be
+  active and the code unexpired.
+- A successful handover sets the reservation and linked claim to `fulfilled`,
+  expires remaining pending claims, marks the item `claimed`, and inserts one
+  `exchange_history` row. Rows are never updated or deleted by the
+  application.
+- `uq_exchange_reservation` guarantees at most one exchange row per
+  reservation.

@@ -1,6 +1,8 @@
 package com.reuseloop.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -22,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import com.reuseloop.dao.ClaimDao;
+import com.reuseloop.dao.ExchangeHistoryDao;
 import com.reuseloop.dao.ReservationDao;
 import com.reuseloop.dao.ResourceCriteria;
 import com.reuseloop.dao.ResourceDao;
@@ -29,6 +32,7 @@ import com.reuseloop.model.Category;
 import com.reuseloop.model.Claim;
 import com.reuseloop.model.ClaimResult;
 import com.reuseloop.model.ClaimStatus;
+import com.reuseloop.model.ExchangeHistory;
 import com.reuseloop.model.LockedItem;
 import com.reuseloop.model.Reservation;
 import com.reuseloop.model.ReservationStatus;
@@ -36,6 +40,7 @@ import com.reuseloop.model.Resource;
 import com.reuseloop.model.Role;
 import com.reuseloop.model.User;
 import com.reuseloop.model.UserStatus;
+import com.reuseloop.util.PickupCodes;
 import com.reuseloop.util.TransactionRunner;
 import com.reuseloop.util.TransactionWork;
 
@@ -52,6 +57,7 @@ class ReservationServiceTest {
             new FakeResourceDao(store),
             new FakeClaimDao(store),
             new FakeReservationDao(store),
+            new FakeExchangeHistoryDao(store),
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     private User owner;
@@ -176,6 +182,128 @@ class ReservationServiceTest {
                 () -> service.requestResource(itemId, null, alice));
     }
 
+    @Test
+    void reservationCreatesHashedPickupCodeShownOnce() {
+        long itemId = store.item(owner, "available", null);
+
+        ClaimResult result = service.requestResource(itemId, null, alice);
+
+        assertNotNull(result.pickupCode());
+        Reservation reservation = result.reservation();
+        assertTrue(reservation.isPickupCodeSet());
+        assertNotEquals(result.pickupCode(), reservation.pickupCodeHash());
+        assertTrue(PickupCodes.matches(result.pickupCode(),
+                reservation.pickupCodeHash()));
+        assertTrue(reservation.pickupCodeExpiresAt().isAfter(NOW));
+    }
+
+    @Test
+    void correctPickupCodeFulfilsReservationAndRecordsExchange() {
+        long itemId = store.item(owner, "available", null);
+        ClaimResult result = service.requestResource(itemId, "Please", alice);
+        Claim waiting = store.pendingClaim(itemId, carol, NOW.plusSeconds(30));
+
+        ExchangeHistory exchange = service.fulfilReservation(
+                result.reservation().id(), result.pickupCode(),
+                "Handed over at the library", owner);
+
+        assertEquals(itemId, exchange.itemId());
+        assertEquals(result.reservation().id(), exchange.reservationId());
+        assertEquals(owner.id(), exchange.ownerId());
+        assertEquals(alice.id(), exchange.recipientId());
+        assertEquals("pickup", exchange.exchangeType());
+        assertTrue(exchange.isPickupCodeVerified());
+        assertEquals("Handed over at the library", exchange.notes());
+
+        Reservation fulfilled = store.reservations
+                .get(result.reservation().id());
+        assertEquals(ReservationStatus.FULFILLED, fulfilled.status());
+        assertEquals(NOW, fulfilled.pickupConfirmedAt());
+        assertEquals(ClaimStatus.FULFILLED,
+                store.claims.get(result.claim().id()).status());
+        assertEquals(ClaimStatus.EXPIRED, store.claims.get(waiting.id()).status());
+        assertEquals("claimed", store.items.get(itemId).status());
+        assertEquals(1, store.exchanges.size());
+    }
+
+    @Test
+    void wrongPickupCodeIncrementsAttemptsAndCanBeRetried() {
+        long itemId = store.item(owner, "available", null);
+        ClaimResult result = service.requestResource(itemId, null, alice);
+
+        PickupCodeException failure = assertThrows(PickupCodeException.class,
+                () -> service.fulfilReservation(result.reservation().id(),
+                        "WRONG-CODE", null, owner));
+
+        assertTrue(failure.getMessage().contains("4 attempt"));
+        assertEquals(1, store.reservations
+                .get(result.reservation().id()).pickupCodeAttempts());
+
+        ExchangeHistory exchange = service.fulfilReservation(
+                result.reservation().id(), result.pickupCode(), null, owner);
+        assertNotNull(exchange);
+        assertEquals(ReservationStatus.FULFILLED, store.reservations
+                .get(result.reservation().id()).status());
+    }
+
+    @Test
+    void regeneratingPickupCodeInvalidatesPreviousCode() {
+        long itemId = store.item(owner, "available", null);
+        ClaimResult result = service.requestResource(itemId, null, alice);
+
+        String replacement = service.generatePickupCode(
+                result.reservation().id(), alice);
+
+        assertNotEquals(result.pickupCode(), replacement);
+        Reservation updated = store.reservations.get(result.reservation().id());
+        assertFalse(PickupCodes.matches(result.pickupCode(),
+                updated.pickupCodeHash()));
+        assertTrue(PickupCodes.matches(replacement, updated.pickupCodeHash()));
+    }
+
+    @Test
+    void recipientCannotConfirmOwnPickup() {
+        long itemId = store.item(owner, "available", null);
+        ClaimResult result = service.requestResource(itemId, null, alice);
+
+        assertThrows(AuthorizationException.class,
+                () -> service.fulfilReservation(result.reservation().id(),
+                        result.pickupCode(), null, alice));
+    }
+
+    @Test
+    void unrelatedUserCannotConfirmPickup() {
+        long itemId = store.item(owner, "available", null);
+        ClaimResult result = service.requestResource(itemId, null, alice);
+
+        assertThrows(AuthorizationException.class,
+                () -> service.fulfilReservation(result.reservation().id(),
+                        result.pickupCode(), null, carol));
+    }
+
+    @Test
+    void expiredPickupCodeIsRejected() {
+        long itemId = store.item(owner, "available", null);
+        ClaimResult result = service.requestResource(itemId, null, alice);
+        store.expirePickupCode(result.reservation().id());
+
+        assertThrows(PickupCodeException.class,
+                () -> service.fulfilReservation(result.reservation().id(),
+                        result.pickupCode(), null, owner));
+    }
+
+    @Test
+    void exhaustedPickupAttemptsAreRejected() {
+        long itemId = store.item(owner, "available", null);
+        ClaimResult result = service.requestResource(itemId, null, alice);
+        store.setPickupAttempts(result.reservation().id(),
+                ReservationService.MAX_PICKUP_ATTEMPTS);
+
+        assertThrows(PickupCodeException.class,
+                () -> service.fulfilReservation(result.reservation().id(),
+                        result.pickupCode(), null, owner));
+    }
+
     // ------------------------------------------------------------------
     // In-memory state and DAOs
     // ------------------------------------------------------------------
@@ -186,9 +314,11 @@ class ReservationServiceTest {
         private final Map<Long, LockedItem> items = new LinkedHashMap<>();
         private final Map<Long, Claim> claims = new LinkedHashMap<>();
         private final Map<Long, Reservation> reservations = new LinkedHashMap<>();
+        private final Map<Long, ExchangeHistory> exchanges = new LinkedHashMap<>();
         private long nextItem = 1;
         private long nextClaim = 1;
         private long nextReservation = 1;
+        private long nextExchange = 1;
 
         void clear() {
             users.clear();
@@ -196,9 +326,11 @@ class ReservationServiceTest {
             items.clear();
             claims.clear();
             reservations.clear();
+            exchanges.clear();
             nextItem = 1;
             nextClaim = 1;
             nextReservation = 1;
+            nextExchange = 1;
         }
 
         User user(long id, String email, String name, Role role, String department) {
@@ -222,9 +354,32 @@ class ReservationServiceTest {
             Reservation reservation = new Reservation(nextReservation++,
                     itemId, user.id(), null, ReservationStatus.ACTIVE,
                     expiresAt, NOW, NOW, items.get(itemId).title(),
-                    items.get(itemId).ownerId(), user.fullName());
+                    items.get(itemId).ownerId(), user.fullName(),
+                    null, null, 0, null);
             reservations.put(reservation.id(), reservation);
             return reservation;
+        }
+
+        void expirePickupCode(long reservationId) {
+            Reservation current = reservations.get(reservationId);
+            reservations.put(reservationId, new Reservation(current.id(),
+                    current.itemId(), current.userId(), current.claimId(),
+                    current.status(), current.expiresAt(), current.createdAt(),
+                    current.updatedAt(), current.itemTitle(), current.ownerId(),
+                    current.claimantName(), current.pickupCodeHash(),
+                    NOW.minusSeconds(1), current.pickupCodeAttempts(),
+                    current.pickupConfirmedAt()));
+        }
+
+        void setPickupAttempts(long reservationId, int attempts) {
+            Reservation current = reservations.get(reservationId);
+            reservations.put(reservationId, new Reservation(current.id(),
+                    current.itemId(), current.userId(), current.claimId(),
+                    current.status(), current.expiresAt(), current.createdAt(),
+                    current.updatedAt(), current.itemTitle(), current.ownerId(),
+                    current.claimantName(), current.pickupCodeHash(),
+                    current.pickupCodeExpiresAt(), attempts,
+                    current.pickupConfirmedAt()));
         }
 
         Optional<Reservation> activeReservationFor(long itemId) {
@@ -399,6 +554,38 @@ class ReservationServiceTest {
         }
 
         @Override
+        public int fulfil(Connection connection, long claimId, Long decidedById,
+                Instant decidedAt) {
+            Claim current = store.claims.get(claimId);
+            if (current == null || current.status() != ClaimStatus.APPROVED) {
+                return 0;
+            }
+            store.claims.put(claimId, new Claim(current.id(), current.itemId(),
+                    current.claimantId(), ClaimStatus.FULFILLED, current.message(),
+                    decidedAt, decidedById, current.createdAt(), decidedAt,
+                    current.itemTitle(), current.claimantName()));
+            return 1;
+        }
+
+        @Override
+        public int expirePendingForItem(Connection connection, long itemId,
+                Instant decidedAt) {
+            int changed = 0;
+            for (Claim claim : new ArrayList<>(store.claims.values())) {
+                if (claim.itemId() == itemId
+                        && claim.status() == ClaimStatus.PENDING) {
+                    store.claims.put(claim.id(), new Claim(claim.id(),
+                            claim.itemId(), claim.claimantId(),
+                            ClaimStatus.EXPIRED, claim.message(), decidedAt, null,
+                            claim.createdAt(), decidedAt, claim.itemTitle(),
+                            claim.claimantName()));
+                    changed++;
+                }
+            }
+            return changed;
+        }
+
+        @Override
         public long countPending(Connection connection, long itemId) {
             return pendingForItem(itemId).size();
         }
@@ -462,7 +649,7 @@ class ReservationServiceTest {
             Reservation reservation = new Reservation(store.nextReservation++,
                     itemId, userId, claimId, ReservationStatus.ACTIVE, expiresAt,
                     createdAt, createdAt, item.title(), item.ownerId(),
-                    user.fullName());
+                    user.fullName(), null, null, 0, null);
             store.reservations.put(reservation.id(), reservation);
             return reservation;
         }
@@ -531,6 +718,56 @@ class ReservationServiceTest {
         }
 
         @Override
+        public int setPickupCode(Connection connection, long reservationId,
+                String pickupCodeHash, Instant expiresAt, Instant now) {
+            Reservation current = store.reservations.get(reservationId);
+            if (current == null || current.status() != ReservationStatus.ACTIVE) {
+                return 0;
+            }
+            store.reservations.put(reservationId, new Reservation(current.id(),
+                    current.itemId(), current.userId(), current.claimId(),
+                    current.status(), current.expiresAt(), current.createdAt(),
+                    now, current.itemTitle(), current.ownerId(),
+                    current.claimantName(), pickupCodeHash, expiresAt, 0, null));
+            return 1;
+        }
+
+        @Override
+        public int incrementPickupAttempts(Connection connection,
+                long reservationId) {
+            Reservation current = store.reservations.get(reservationId);
+            if (current == null || current.status() != ReservationStatus.ACTIVE) {
+                return 0;
+            }
+            store.reservations.put(reservationId, new Reservation(current.id(),
+                    current.itemId(), current.userId(), current.claimId(),
+                    current.status(), current.expiresAt(), current.createdAt(),
+                    current.updatedAt(), current.itemTitle(), current.ownerId(),
+                    current.claimantName(), current.pickupCodeHash(),
+                    current.pickupCodeExpiresAt(),
+                    current.pickupCodeAttempts() + 1,
+                    current.pickupConfirmedAt()));
+            return 1;
+        }
+
+        @Override
+        public int markFulfilled(Connection connection, long reservationId,
+                Instant confirmedAt) {
+            Reservation current = store.reservations.get(reservationId);
+            if (current == null || current.status() != ReservationStatus.ACTIVE) {
+                return 0;
+            }
+            store.reservations.put(reservationId, new Reservation(current.id(),
+                    current.itemId(), current.userId(), current.claimId(),
+                    ReservationStatus.FULFILLED, current.expiresAt(),
+                    current.createdAt(), confirmedAt, current.itemTitle(),
+                    current.ownerId(), current.claimantName(),
+                    current.pickupCodeHash(), current.pickupCodeExpiresAt(),
+                    current.pickupCodeAttempts(), confirmedAt));
+            return 1;
+        }
+
+        @Override
         public Optional<LockedItem> findItemForUpdate(Connection connection,
                 long itemId) {
             return Optional.ofNullable(store.items.get(itemId));
@@ -562,8 +799,59 @@ class ReservationServiceTest {
                     current.itemId(), current.userId(), current.claimId(), status,
                     current.expiresAt(), current.createdAt(), NOW,
                     current.itemTitle(), current.ownerId(),
-                    current.claimantName()));
+                    current.claimantName(), null, null, 0, null));
             return 1;
+        }
+    }
+
+    private static final class FakeExchangeHistoryDao implements ExchangeHistoryDao {
+        private final Store store;
+
+        FakeExchangeHistoryDao(Store store) {
+            this.store = store;
+        }
+
+        @Override
+        public ExchangeHistory insert(Connection connection, long itemId,
+                long reservationId, long ownerId, long recipientId,
+                String exchangeType, boolean pickupCodeVerified, String notes,
+                Instant exchangedAt) {
+            long id = store.nextExchange++;
+            ExchangeHistory exchange = new ExchangeHistory(id, itemId,
+                    reservationId, ownerId, recipientId, exchangeType,
+                    pickupCodeVerified, notes, exchangedAt, exchangedAt,
+                    store.items.get(itemId).title(),
+                    store.users.get(ownerId).fullName(),
+                    store.users.get(recipientId).fullName());
+            store.exchanges.put(id, exchange);
+            return exchange;
+        }
+
+        @Override
+        public Optional<ExchangeHistory> findById(long id) {
+            return Optional.ofNullable(store.exchanges.get(id));
+        }
+
+        @Override
+        public Optional<ExchangeHistory> findByReservation(long reservationId) {
+            return store.exchanges.values().stream()
+                    .filter(e -> e.reservationId() == reservationId)
+                    .findFirst();
+        }
+
+        @Override
+        public List<ExchangeHistory> findByItem(long itemId) {
+            return store.exchanges.values().stream()
+                    .filter(e -> e.itemId() == itemId)
+                    .toList();
+        }
+
+        @Override
+        public List<ExchangeHistory> findByUser(long userId) {
+            return store.exchanges.values().stream()
+                    .filter(e -> e.ownerId() == userId
+                            || e.recipientId() == userId)
+                    .toList();
         }
     }
 

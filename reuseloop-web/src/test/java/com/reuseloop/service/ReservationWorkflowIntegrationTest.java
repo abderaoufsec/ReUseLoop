@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import com.reuseloop.dao.JdbcClaimDao;
+import com.reuseloop.dao.JdbcExchangeHistoryDao;
 import com.reuseloop.dao.JdbcReservationDao;
 import com.reuseloop.dao.JdbcResourceDao;
 import com.reuseloop.dao.ResourceDao;
@@ -56,6 +57,7 @@ class ReservationWorkflowIntegrationTest {
                 resourceDao,
                 new JdbcClaimDao(dataSource),
                 new JdbcReservationDao(dataSource),
+                new JdbcExchangeHistoryDao(dataSource),
                 Clock.systemUTC());
     }
 
@@ -110,6 +112,42 @@ class ReservationWorkflowIntegrationTest {
             Reservation active = activeReservation(fixture.itemId).orElseThrow();
             assertEquals(fixture.bob.id(), active.userId());
             assertEquals("reserved", itemStatus(fixture.itemId));
+        } finally {
+            cleanup(fixture);
+        }
+    }
+
+    @Test
+    void pickupCodeFulfilsReservationAndWritesExchangeHistory() throws SQLException {
+        Fixture fixture = fixture();
+        try {
+            ClaimResult result = service.requestResource(fixture.itemId,
+                    "Please", fixture.alice);
+            assertTrue(result.isReserved());
+            assertNotNull(result.pickupCode());
+
+            String storedHash = pickupCodeHash(result.reservation().id());
+            assertFalse(result.pickupCode().equals(storedHash));
+
+            assertThrows(PickupCodeException.class,
+                    () -> service.fulfilReservation(
+                            result.reservation().id(), "WRONG-CODE", null,
+                            fixture.owner));
+            assertEquals(1, pickupAttempts(result.reservation().id()));
+
+            var exchange = service.fulfilReservation(
+                    result.reservation().id(), result.pickupCode(),
+                    "Handed over", fixture.owner);
+
+            assertEquals(fixture.itemId, exchange.itemId());
+            assertEquals(fixture.owner.id(), exchange.ownerId());
+            assertEquals(fixture.alice.id(), exchange.recipientId());
+            assertTrue(exchange.isPickupCodeVerified());
+            assertEquals(1, exchangeCount(fixture.itemId));
+
+            assertEquals("fulfilled", reservationStatus(result.reservation().id()));
+            assertEquals("claimed", itemStatus(fixture.itemId));
+            assertEquals(1, claimCount(fixture.itemId, "fulfilled"));
         } finally {
             cleanup(fixture);
         }
@@ -259,6 +297,54 @@ class ReservationWorkflowIntegrationTest {
                 return result.next() ? result.getLong(1) : 0L;
             }
         }
+    }
+
+    private String pickupCodeHash(long reservationId) throws SQLException {
+        return singleValue(
+                "SELECT pickup_code_hash FROM reservations WHERE id = ?",
+                reservationId, result -> result.getString(1));
+    }
+
+    private int pickupAttempts(long reservationId) throws SQLException {
+        return singleValue(
+                "SELECT pickup_code_attempts FROM reservations WHERE id = ?",
+                reservationId, result -> result.getInt(1));
+    }
+
+    private String reservationStatus(long reservationId) throws SQLException {
+        return singleValue(
+                "SELECT status FROM reservations WHERE id = ?",
+                reservationId, result -> result.getString(1));
+    }
+
+    private long exchangeCount(long itemId) throws SQLException {
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(
+                        "SELECT COUNT(*) FROM exchange_history WHERE item_id = ?")) {
+            statement.setLong(1, itemId);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? result.getLong(1) : 0L;
+            }
+        }
+    }
+
+    private <T> T singleValue(String sql, long id,
+            SqlReader<T> reader) throws SQLException {
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, id);
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) {
+                    fail("Expected a row for id " + id);
+                }
+                return reader.read(result);
+            }
+        }
+    }
+
+    @FunctionalInterface
+    private interface SqlReader<T> {
+        T read(ResultSet result) throws SQLException;
     }
 
     private java.util.Optional<Reservation> activeReservation(long itemId)

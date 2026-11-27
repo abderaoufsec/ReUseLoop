@@ -26,7 +26,9 @@ public final class JdbcReservationDao implements ReservationDao {
 
     private static final String COLUMNS =
             "r.id, r.item_id, r.user_id, r.claim_id, r.status, r.expires_at, "
-            + "r.created_at, r.updated_at, i.title AS item_title, "
+            + "r.created_at, r.updated_at, r.pickup_code_hash, "
+            + "r.pickup_code_expires_at, r.pickup_code_attempts, "
+            + "r.pickup_confirmed_at, i.title AS item_title, "
             + "i.owner_id, u.full_name AS claimant_name";
 
     private static final String FROM =
@@ -171,7 +173,9 @@ public final class JdbcReservationDao implements ReservationDao {
 
         String sql = """
                 UPDATE reservations
-                SET status = 'cancelled', cancelled_at = ?
+                SET status = 'cancelled', cancelled_at = ?,
+                    pickup_code_hash = NULL, pickup_code_expires_at = NULL,
+                    pickup_code_attempts = 0
                 WHERE id = ? AND status = 'active'
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -187,11 +191,63 @@ public final class JdbcReservationDao implements ReservationDao {
 
         String sql = """
                 UPDATE reservations
-                SET status = 'expired', cancelled_at = NULL
+                SET status = 'expired', cancelled_at = NULL,
+                    pickup_code_hash = NULL, pickup_code_expires_at = NULL,
+                    pickup_code_attempts = 0
                 WHERE id = ? AND status = 'active'
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, reservationId);
+            return statement.executeUpdate();
+        }
+    }
+
+    @Override
+    public int setPickupCode(Connection connection, long reservationId,
+            String pickupCodeHash, Instant expiresAt, Instant now)
+            throws SQLException {
+
+        String sql = """
+                UPDATE reservations
+                SET pickup_code_hash = ?, pickup_code_expires_at = ?,
+                    pickup_code_attempts = 0
+                WHERE id = ? AND status = 'active'
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, pickupCodeHash);
+            statement.setTimestamp(2, Timestamp.from(expiresAt));
+            statement.setLong(3, reservationId);
+            return statement.executeUpdate();
+        }
+    }
+
+    @Override
+    public int incrementPickupAttempts(Connection connection, long reservationId)
+            throws SQLException {
+
+        String sql = """
+                UPDATE reservations
+                SET pickup_code_attempts = pickup_code_attempts + 1
+                WHERE id = ? AND status = 'active'
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, reservationId);
+            return statement.executeUpdate();
+        }
+    }
+
+    @Override
+    public int markFulfilled(Connection connection, long reservationId,
+            Instant confirmedAt) throws SQLException {
+
+        String sql = """
+                UPDATE reservations
+                SET status = 'fulfilled', pickup_confirmed_at = ?
+                WHERE id = ? AND status = 'active'
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setTimestamp(1, Timestamp.from(confirmedAt));
+            statement.setLong(2, reservationId);
             return statement.executeUpdate();
         }
     }
@@ -290,7 +346,11 @@ public final class JdbcReservationDao implements ReservationDao {
                 toInstant(result.getTimestamp("updated_at")),
                 result.getString("item_title"),
                 nullableLong(result, "owner_id"),
-                result.getString("claimant_name"));
+                result.getString("claimant_name"),
+                result.getString("pickup_code_hash"),
+                toInstant(result.getTimestamp("pickup_code_expires_at")),
+                result.getInt("pickup_code_attempts"),
+                toInstant(result.getTimestamp("pickup_confirmed_at")));
     }
 
     private static Long nullableLong(ResultSet result, String column)

@@ -50,6 +50,12 @@ public interface ClaimDao {
     int expire(Connection connection, long claimId, Long decidedById,
             Instant decidedAt) throws SQLException;
 
+    int fulfil(Connection connection, long claimId, Long decidedById,
+            Instant decidedAt) throws SQLException;
+
+    int expirePendingForItem(Connection connection, long itemId,
+            Instant decidedAt) throws SQLException;
+
     long countPending(Connection connection, long itemId) throws SQLException;
 
     long countPendingBefore(Connection connection, long itemId, long claimId)

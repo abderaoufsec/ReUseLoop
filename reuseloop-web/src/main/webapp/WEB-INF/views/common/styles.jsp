@@ -41,6 +41,8 @@
     .btn:hover { opacity: 0.9; }
     .btn.secondary { background: #fff; color: #0b5ed7; }
     textarea { padding: 0.5rem; border: 1px solid #ccc; border-radius: 4px; font-family: inherit; }
+    input[type="text"] { padding: 0.5rem; border: 1px solid #ccc; border-radius: 4px; font-family: inherit; }
+    code.pickup-code { display: inline-block; margin-top: 0.25rem; padding: 0.35rem 0.75rem; border: 1px dashed #2e9e63; background: #fff; color: #14532d; font-size: 1.25rem; letter-spacing: 0.12em; font-weight: 700; }
     label { display: block; margin: 0.5rem 0 0.25rem 0; font-size: 0.9rem; color: #444; }
     .actions { margin-top: 0.75rem; display: flex; gap: 0.5rem; }
     .actions a { text-decoration: none; font-size: 0.85rem; padding: 0.3rem 0.6rem; border-radius: 4px; border: 1px solid #0b5ed7; color: #0b5ed7; }

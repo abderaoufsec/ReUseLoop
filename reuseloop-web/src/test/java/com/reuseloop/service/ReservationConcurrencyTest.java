@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import com.reuseloop.dao.JdbcClaimDao;
+import com.reuseloop.dao.JdbcExchangeHistoryDao;
 import com.reuseloop.dao.JdbcReservationDao;
 import com.reuseloop.dao.JdbcResourceDao;
 import com.reuseloop.model.ClaimResult;
@@ -57,6 +58,7 @@ class ReservationConcurrencyTest {
                 new JdbcResourceDao(dataSource),
                 new JdbcClaimDao(dataSource),
                 new JdbcReservationDao(dataSource),
+                new JdbcExchangeHistoryDao(dataSource),
                 Clock.systemUTC());
     }
 

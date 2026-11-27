@@ -45,6 +45,16 @@ public interface ReservationDao {
     int markExpired(Connection connection, long reservationId, Instant now)
             throws SQLException;
 
+    int setPickupCode(Connection connection, long reservationId,
+            String pickupCodeHash, Instant expiresAt, Instant now)
+            throws SQLException;
+
+    int incrementPickupAttempts(Connection connection, long reservationId)
+            throws SQLException;
+
+    int markFulfilled(Connection connection, long reservationId,
+            Instant confirmedAt) throws SQLException;
+
     Optional<LockedItem> findItemForUpdate(Connection connection, long itemId)
             throws SQLException;
 

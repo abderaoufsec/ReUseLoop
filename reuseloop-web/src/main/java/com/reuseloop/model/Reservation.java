@@ -20,7 +20,11 @@ public record Reservation(
         Instant updatedAt,
         String itemTitle,
         Long ownerId,
-        String claimantName) {
+        String claimantName,
+        String pickupCodeHash,
+        Instant pickupCodeExpiresAt,
+        int pickupCodeAttempts,
+        Instant pickupConfirmedAt) {
 
     public Reservation {
         Objects.requireNonNull(status, "status");
@@ -75,6 +79,26 @@ public record Reservation(
 
     public String getClaimantName() {
         return claimantName;
+    }
+
+    public String getPickupCodeHash() {
+        return pickupCodeHash;
+    }
+
+    public Instant getPickupCodeExpiresAt() {
+        return pickupCodeExpiresAt;
+    }
+
+    public int getPickupCodeAttempts() {
+        return pickupCodeAttempts;
+    }
+
+    public Instant getPickupConfirmedAt() {
+        return pickupConfirmedAt;
+    }
+
+    public boolean isPickupCodeSet() {
+        return pickupCodeHash != null;
     }
 
     public boolean isActive() {

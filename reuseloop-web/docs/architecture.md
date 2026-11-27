@@ -76,13 +76,14 @@ Implemented:
   pagination, resource details and optional image upload (Milestone 3).
 - Claims, FIFO waiting list, atomic active reservations, cancellation,
   expiration and owner/staff queue management (Milestone 4).
+- Hashed one-time pickup codes, manager-verified fulfilment and an immutable
+  exchange-history audit trail (Milestone 5).
 
 Not implemented yet:
 
 - Pooled connection pool (the current `DataSource` is not pooled).
 - User profile management, e-mail verification, password reset, account
   lockout and rate limiting.
-- Pickup codes, fulfilment and exchange history (Milestone 5).
 - REST API and notifications.
 
 Public routes are `/`, `/login`, `/register` and `/assets/*`.
@@ -103,26 +104,28 @@ com.reuseloop
 └── util            Configuration, validation, hashing, JSON helpers
 ```
 
-Present after Milestone 4:
+Present after Milestone 5:
 
 ```text
 com.reuseloop
 ├── controller      RootRedirect, Home, Login, Register, Logout,
 │                   AdminDashboard, StaffDashboard, resource controllers,
 │                   ResourceClaim, ClaimCancel, ClaimReject, ClaimQueue,
-│                   MyClaims, MyReservations, ReservationCancel
+│                   MyClaims, MyReservations, ReservationCancel,
+│                   ReservationPickupCode, ExchangeFulfil, MyExchanges
 ├── service         AuthService, ResourceService, ReservationService and
 │                   domain exceptions
-├── dao             UserDao, ResourceDao, ClaimDao, ReservationDao and JDBC
-│                   implementations
-├── model           Role, User, Resource, Claim, Reservation, ClaimStatus,
-│                   ReservationStatus, ClaimResult, ClaimQueue, BorrowingState
+├── dao             UserDao, ResourceDao, ClaimDao, ReservationDao,
+│                   ExchangeHistoryDao and JDBC implementations
+├── model           Role, User, Resource, Claim, Reservation, ExchangeHistory,
+│                   ClaimStatus, ReservationStatus, ClaimResult, ClaimQueue,
+│                   BorrowingState
 ├── filter          CharacterEncodingFilter, AuthenticationFilter,
 │                   AuthorizationFilter
 ├── listener        ReservationExpiryListener
 └── util            Database, DatabaseConfig, DataSourceFactory,
                     TransactionRunner, JdbcTransactionRunner, PasswordHasher,
-                    AuthSession, CsrfToken
+                    PickupCodes, AuthSession, CsrfToken
 ```
 
 Planned web resources:
@@ -504,22 +507,23 @@ also keeps the HTTP contract free of a privileged `role` parameter.
 | 2 | Registration, login/logout, password hashing, filters, roles | Complete |
 | 3 | Resource publication and owner management | Complete |
 | 4 | Claims, FIFO waiting list, atomic reservations, cancellation, expiration, concurrency tests | Complete |
-| 5 | Pickup codes, fulfilment, exchange history | Not started |
+| 5 | Pickup codes, fulfilment, exchange history | Complete |
 | 6 | Admin dashboard, REST API, notifications | Not started |
 
 Each milestone must leave a compiling, testable application with updated
 documentation.
 
-## 14. Known limitations at Milestone 4
+## 14. Known limitations at Milestone 5
 
 - Eclipse 2024-09 cannot select a Java 23 facet; the project uses level 22.
 - The `DataSource` is not pooled; it is suitable for development and tests,
   not production load.
 - A listing is reserved as a bundle. Independently reservable copies would
   require a future `item_units` table and a per-unit reservation model.
-- Pickup codes, fulfilment and exchange history are deferred to Milestone 5.
-- Waiting-list promotion is visible on the user's claims page but does not yet
-  send a notification.
+- Pickup codes are delivered only through the web UI; there is no e-mail or SMS
+  channel yet.
+- Waiting-list promotion and completed exchanges are visible on the relevant
+  pages but do not yet send a notification.
 - The schema is applied manually with numbered SQL scripts; there is no
   migration tool yet.
 - Sessions are stored in Tomcat memory; a multi-node deployment would need
@@ -530,5 +534,4 @@ documentation.
 - Development uses plain HTTP, so the session cookie is not marked `Secure`
   and SameSite relies on the browser default or container configuration.
 - No application assets (`assets/css`, `assets/js`) are present yet.
-- No Git repository is initialized; nothing will be committed without
-  explicit approval.
+- The REST API and notifications remain for Milestone 6.

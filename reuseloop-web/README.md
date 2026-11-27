@@ -6,9 +6,9 @@ reserve and exchange reusable resources.
 
 This repository currently contains the working MVC prototype, the PostgreSQL
 schema/connection layer, Milestone 2 authentication and authorization,
-Milestone 3 resource management, and the Milestone 4 reservation and FIFO
-waiting-list engine. Pickup codes, exchange history, notifications and the REST
-API are planned for later milestones.
+Milestone 3 resource management, the Milestone 4 reservation and FIFO
+waiting-list engine, and Milestone 5 pickup codes, fulfilment and exchange
+history. Notifications and the REST API are planned for later milestones.
 
 ## Technology stack
 
@@ -79,8 +79,11 @@ The tests verify:
   expiration against PostgreSQL.
 - Concurrency tests proving that simultaneous claims produce exactly one
   active reservation and that duplicate claims cannot bypass the queue.
-- CSRF protection on publish, edit, delete, claim, cancel and reject
-  operations.
+- Pickup-code issuance, hashing, attempt limiting, regeneration and
+  manager-only fulfilment, including a real PostgreSQL handover that writes one
+  immutable exchange-history row.
+- CSRF protection on publish, edit, delete, claim, cancel, reject, pickup-code
+  and fulfilment operations.
 
 Database integration tests are enabled only when `REUSELOOP_DB_URL` is present
 in the environment. The integration tests clean up the users they create.
@@ -123,6 +126,10 @@ Full instructions are in [`database/README.md`](database/README.md). Summary:
    & "C:\Program Files\PostgreSQL\18\bin\psql.exe" `
        -U reuseloop_app -h localhost -p 5432 -d reuseloop `
        -v ON_ERROR_STOP=1 -f database/05_borrowing_engine.sql
+
+   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" `
+       -U reuseloop_app -h localhost -p 5432 -d reuseloop `
+       -v ON_ERROR_STOP=1 -f database/06_pickup_fulfilment.sql
 
    Remove-Item Env:PGPASSWORD
    ```
@@ -225,6 +232,33 @@ Reservation guarantees:
   units offered together, not a count of independently reservable copies.
 - Resource deletion is rejected while active reservations, pending claims or
   exchange history exist.
+
+## Pickup codes, fulfilment and exchange history (Milestone 5)
+
+Every active reservation receives a one-time pickup code. The recipient shows
+the code to the item owner, matching department staff member or an
+administrator, who verifies it before handing over the item.
+
+| Route | Method | Access | Description |
+|---|---|---|---|
+| `/reservations/pickup-code` | POST | Reservation holder | Issue or rotate the one-time pickup code. CSRF-protected. |
+| `/exchanges/fulfil` | POST | Owner, matching department staff or admin (never the recipient) | Verify the pickup code and complete the handover. CSRF-protected. |
+| `/exchanges/mine` | GET | Any authenticated user | Completed exchanges where the user is the owner or recipient. |
+
+Pickup-code guarantees:
+
+- Codes are generated from a 32-symbol alphabet with a `SecureRandom`, shown to
+  the recipient once and stored only as a SHA-256 hash.
+- A code lives for 24 hours, capped at the reservation expiry, and is cleared
+  when the reservation is cancelled, expires or is fulfilled.
+- Rotating the code invalidates the previous one immediately.
+- Verification is constant-time and limited to five incorrect attempts per
+  code; wrong attempts are committed so they cannot be reset by retrying.
+- The recipient cannot confirm their own pickup; authorization is re-checked
+  server-side from the session user.
+- A successful handover sets the reservation to `fulfilled`, the linked claim
+  to `fulfilled`, expires any remaining pending claims, marks the item
+  `claimed`, and inserts exactly one immutable `exchange_history` row.
 
 ## Deploy to a standalone Tomcat 10.1
 
@@ -459,8 +493,11 @@ Planned packages: `controller`, `service`, `dao`, `model`, `filter`, `util`.
 - **Milestone 4 — reservations and borrowing engine:** complete (claims, FIFO
   waiting list, atomic active reservations, cancellation, expiration,
   owner/staff queue management, concurrency tests).
-- **Milestone 5 and later:** not started. Pickup codes, fulfilment, exchange
-  history, REST API and notifications are still to come.
+- **Milestone 5 — pickup codes, fulfilment and exchange history:** complete
+  (hashed one-time codes, rotation, attempt limiting, manager-verified
+  handover, immutable exchange audit trail, tests).
+- **Milestone 6 and later:** not started. Notifications and the REST API are
+  still to come.
 
 ## Manual actions still required
 

@@ -62,9 +62,18 @@ public class ResourceClaimServlet extends HttpServlet {
             ClaimResult result = reservationService()
                     .requestResource(itemId, message, user);
             String contextPath = requestContextPath(request);
-            String outcome = result.isReserved() ? "reserved=1" : "waitlisted=1";
-            response.sendRedirect(contextPath + "/resources/detail?id="
-                    + itemId + "&" + outcome);
+            if (result.isReserved()) {
+                if (result.pickupCode() != null) {
+                    request.getSession(true).setAttribute(
+                            ReservationPickupCodeServlet.FLASH_ATTRIBUTE,
+                            result.pickupCode());
+                }
+                response.sendRedirect(contextPath + "/resources/detail?id="
+                        + itemId + "&reserved=1");
+            } else {
+                response.sendRedirect(contextPath + "/resources/detail?id="
+                        + itemId + "&waitlisted=1");
+            }
         } catch (ResourceNotFoundException exception) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
         } catch (AuthorizationException exception) {

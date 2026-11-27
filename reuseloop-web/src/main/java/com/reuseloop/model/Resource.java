@@ -105,4 +105,8 @@ public record Resource(
     public boolean isWithdrawn() {
         return "withdrawn".equals(status);
     }
+
+    public boolean isClaimed() {
+        return "claimed".equals(status);
+    }
 }
