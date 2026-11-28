@@ -4,15 +4,14 @@ import java.util.Objects;
 
 import javax.sql.DataSource;
 
-import org.postgresql.ds.PGSimpleDataSource;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 
 /**
  * Creates the application's {@link DataSource}.
  *
- * <p>The PostgreSQL driver's {@code PGSimpleDataSource} is used deliberately
- * for this milestone: it is a standard {@link DataSource} implementation with
- * no extra dependency. A pooling DataSource can replace it later without
- * changing DAO code, because every DAO depends only on {@link DataSource}.</p>
+ * <p>A bounded HikariCP pool makes connection reuse safe under concurrent
+ * servlet traffic while keeping the DAO contract as plain {@link DataSource}.</p>
  */
 public final class DataSourceFactory {
 
@@ -25,15 +24,23 @@ public final class DataSourceFactory {
     public static DataSource create(DatabaseConfig config) {
         Objects.requireNonNull(config, "config");
 
-        PGSimpleDataSource dataSource = new PGSimpleDataSource();
-        dataSource.setUrl(config.url());
-        dataSource.setUser(config.username());
-        dataSource.setPassword(config.password());
-        dataSource.setApplicationName("reuseloop");
-        dataSource.setCurrentSchema("public");
-        dataSource.setConnectTimeout(CONNECT_TIMEOUT_SECONDS);
-        dataSource.setSocketTimeout(SOCKET_TIMEOUT_SECONDS);
-
-        return dataSource;
+        HikariConfig pool = new HikariConfig();
+        pool.setJdbcUrl(config.url());
+        // Explicit loading is required when the PostgreSQL driver lives in a
+        // Tomcat web-application class loader rather than the common loader.
+        pool.setDriverClassName("org.postgresql.Driver");
+        pool.setUsername(config.username());
+        pool.setPassword(config.password());
+        pool.setPoolName("reuseloop-db");
+        pool.setMaximumPoolSize(10);
+        pool.setMinimumIdle(1);
+        pool.setConnectionTimeout(CONNECT_TIMEOUT_SECONDS * 1_000L);
+        pool.setValidationTimeout(CONNECT_TIMEOUT_SECONDS * 1_000L);
+        pool.setKeepaliveTime(120_000L);
+        pool.addDataSourceProperty("ApplicationName", "reuseloop");
+        pool.addDataSourceProperty("currentSchema", "public");
+        pool.addDataSourceProperty("connectTimeout", CONNECT_TIMEOUT_SECONDS);
+        pool.addDataSourceProperty("socketTimeout", SOCKET_TIMEOUT_SECONDS);
+        return new HikariDataSource(pool);
     }
 }

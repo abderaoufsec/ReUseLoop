@@ -8,6 +8,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.List;
 
 import javax.sql.DataSource;
 
@@ -114,6 +115,32 @@ public final class JdbcUserDao implements UserDao {
             throw new DataAccessException("Could not create the user account",
                     exception);
         }
+    }
+
+    @Override
+    public List<User> findPage(String query, int offset, int limit) {
+        String where = query == null || query.isBlank() ? "" : " WHERE full_name ILIKE ? OR email ILIKE ?";
+        String sql = "SELECT " + USER_COLUMNS + " FROM users" + where + " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?";
+        try (Connection c = dataSource.getConnection(); PreparedStatement s = c.prepareStatement(sql)) {
+            int p = 1; if (!where.isEmpty()) { String term = "%" + query.trim().replace("%", "\\%").replace("_", "\\_") + "%"; s.setString(p++, term); s.setString(p++, term); }
+            s.setInt(p++, limit); s.setInt(p, offset);
+            try (ResultSet r = s.executeQuery()) { java.util.List<User> users = new java.util.ArrayList<>(); while (r.next()) users.add(mapUser(r)); return users; }
+        } catch (SQLException e) { throw new DataAccessException("Could not load user accounts", e); }
+    }
+
+    @Override public long count(String query) {
+        String where = query == null || query.isBlank() ? "" : " WHERE full_name ILIKE ? OR email ILIKE ?";
+        try (Connection c = dataSource.getConnection(); PreparedStatement s = c.prepareStatement("SELECT COUNT(*) FROM users" + where)) {
+            if (!where.isEmpty()) { String term = "%" + query.trim().replace("%", "\\%").replace("_", "\\_") + "%"; s.setString(1, term); s.setString(2, term); }
+            try (ResultSet r = s.executeQuery()) { return r.next() ? r.getLong(1) : 0; }
+        } catch (SQLException e) { throw new DataAccessException("Could not count user accounts", e); }
+    }
+
+    @Override public boolean updateRole(long id, Role role) { return update(id, "role", role.getDatabaseValue()); }
+    @Override public boolean updateStatus(long id, UserStatus status) { return update(id, "status", status.getDatabaseValue()); }
+    private boolean update(long id, String column, String value) {
+        String sql = "UPDATE users SET " + column + " = ? WHERE id = ?";
+        try (Connection c=dataSource.getConnection(); PreparedStatement s=c.prepareStatement(sql)) { s.setString(1,value);s.setLong(2,id);return s.executeUpdate()==1; } catch(SQLException e){throw new DataAccessException("Could not update user account",e);}
     }
 
     private static boolean isDuplicateEmail(SQLException exception) {

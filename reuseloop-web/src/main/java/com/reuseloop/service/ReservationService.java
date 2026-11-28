@@ -16,10 +16,12 @@ import com.reuseloop.dao.ClaimDao;
 import com.reuseloop.dao.ExchangeHistoryDao;
 import com.reuseloop.dao.JdbcClaimDao;
 import com.reuseloop.dao.JdbcExchangeHistoryDao;
+import com.reuseloop.dao.JdbcNotificationDao;
 import com.reuseloop.dao.JdbcReservationDao;
 import com.reuseloop.dao.JdbcResourceDao;
 import com.reuseloop.dao.ReservationDao;
 import com.reuseloop.dao.ResourceDao;
+import com.reuseloop.dao.NotificationDao;
 import com.reuseloop.model.BorrowingState;
 import com.reuseloop.model.Claim;
 import com.reuseloop.model.ClaimQueue;
@@ -64,6 +66,7 @@ public class ReservationService {
     private final ClaimDao claimDao;
     private final ReservationDao reservationDao;
     private final ExchangeHistoryDao exchangeHistoryDao;
+    private final NotificationDao notificationDao;
     private final Clock clock;
 
     public ReservationService(
@@ -73,6 +76,15 @@ public class ReservationService {
             ReservationDao reservationDao,
             ExchangeHistoryDao exchangeHistoryDao,
             Clock clock) {
+        this(transactions, resourceDao, claimDao, reservationDao,
+                exchangeHistoryDao, null, clock);
+    }
+
+    /** Constructor used by production and notification-aware integration tests. */
+    public ReservationService(TransactionRunner transactions, ResourceDao resourceDao,
+            ClaimDao claimDao, ReservationDao reservationDao,
+            ExchangeHistoryDao exchangeHistoryDao, NotificationDao notificationDao,
+            Clock clock) {
 
         this.transactions = Objects.requireNonNull(transactions, "transactions");
         this.resourceDao = Objects.requireNonNull(resourceDao, "resourceDao");
@@ -80,6 +92,7 @@ public class ReservationService {
         this.reservationDao = Objects.requireNonNull(reservationDao, "reservationDao");
         this.exchangeHistoryDao = Objects.requireNonNull(exchangeHistoryDao,
                 "exchangeHistoryDao");
+        this.notificationDao = notificationDao;
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
@@ -93,6 +106,7 @@ public class ReservationService {
                 new JdbcClaimDao(Database.getDataSource()),
                 new JdbcReservationDao(Database.getDataSource()),
                 new JdbcExchangeHistoryDao(Database.getDataSource()),
+                new JdbcNotificationDao(Database.getDataSource()),
                 Clock.systemUTC());
     }
 
@@ -140,6 +154,8 @@ public class ReservationService {
 
                 Claim waiting = insertPendingClaim(connection, itemId,
                         requester.id(), normalizedMessage, now);
+                notify(connection, requester.id(), itemId, null, "waitlist_joined",
+                        "Waiting list joined", "You joined the waiting list for " + item.title() + ".", now);
                 return new ClaimResult(waiting, null, null);
             }
 
@@ -153,6 +169,9 @@ public class ReservationService {
             IssuedReservation issued = insertReservation(connection, itemId,
                     requester.id(), claim.id(), now);
             reservationDao.updateItemStatus(connection, itemId, "reserved");
+            notify(connection, requester.id(), itemId, issued.reservation().id(),
+                    "reservation_created", "Reservation created",
+                    "Your reservation for " + item.title() + " is active.", now);
 
             Claim approved = claimDao.findById(connection, claim.id())
                     .orElse(claim);
@@ -289,6 +308,8 @@ public class ReservationService {
                 throw new ClaimConflictException(
                         "The claim could not be rejected. Please refresh and try again.");
             }
+            notify(connection, claim.claimantId(), item.id(), null, "claim_rejected",
+                    "Waiting-list request declined", "Your request for " + item.title() + " was declined.", now);
 
             // A pending claim normally accompanies a reserved item. If the item
             // is actually free, make sure the next waiter is not skipped.
@@ -464,6 +485,8 @@ public class ReservationService {
             ExchangeHistory exchange = exchangeHistoryDao.insert(connection,
                     item.id(), reservationId, item.ownerId(),
                     reservation.userId(), "pickup", true, normalizedNotes, now);
+            notify(connection, reservation.userId(), item.id(), reservation.id(),
+                    "pickup_completed", "Pickup completed", "Your exchange for " + item.title() + " is complete.", now);
             return FulfilOutcome.success(exchange);
         });
 
@@ -555,8 +578,11 @@ public class ReservationService {
             }
 
             try {
-                insertReservation(connection, item.id(), claim.claimantId(),
+                IssuedReservation issued = insertReservation(connection, item.id(), claim.claimantId(),
                         claim.id(), now);
+                notify(connection, claim.claimantId(), item.id(), issued.reservation().id(),
+                        "waitlist_promoted", "Reservation ready",
+                        "You have been promoted for " + item.title() + ".", now);
             } catch (ReservationConflictException exception) {
                 // The transaction rolls back, leaving the claim pending and the
                 // item reserved by the winning transaction.
@@ -581,6 +607,15 @@ public class ReservationService {
                         "You are already on the waiting list for this resource.");
             }
             throw exception;
+        }
+    }
+
+    private void notify(Connection connection, long userId, long itemId,
+            Long reservationId, String type, String title, String body, Instant now)
+            throws SQLException {
+        if (notificationDao != null) {
+            notificationDao.insert(connection, userId, itemId, reservationId,
+                    type, title, body, now);
         }
     }
 

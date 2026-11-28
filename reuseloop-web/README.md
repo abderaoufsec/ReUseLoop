@@ -8,7 +8,8 @@ This repository currently contains the working MVC prototype, the PostgreSQL
 schema/connection layer, Milestone 2 authentication and authorization,
 Milestone 3 resource management, the Milestone 4 reservation and FIFO
 waiting-list engine, and Milestone 5 pickup codes, fulfilment and exchange
-history. Notifications and the REST API are planned for later milestones.
+history. Milestone 6 now provides in-app notifications, administrator user
+controls and a session-authenticated, read-only JSON API.
 
 ## Technology stack
 
@@ -260,6 +261,29 @@ Pickup-code guarantees:
   to `fulfilled`, expires any remaining pending claims, marks the item
   `claimed`, and inserts exactly one immutable `exchange_history` row.
 
+## Notifications, administration and API (Milestone 6)
+
+- Notifications are written in the reservation transaction for new holds,
+  wait-list joins and promotions, claim rejection and pickup completion.
+  Users can mark only their own notifications as read.
+- `/admin/dashboard` gives administrators live operational counts, search and
+  role/status management. Mutations remain server-authorized and CSRF-protected.
+- The read-only API uses the normal HttpOnly session cookie and has no mutating
+  endpoints, so it introduces no CSRF exception or cross-origin access.
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/api/resources?q=&offset=&limit=` | GET | Paginated resources |
+| `/api/resources/{id}` | GET | Resource details |
+| `/api/categories` | GET | Categories |
+| `/api/claims` | GET | Current user's claims |
+| `/api/reservations` | GET | Current user's reservations |
+| `/api/exchanges` | GET | Current user's exchanges |
+
+Errors use `{ "error": { "code", "message" } }` and standard HTTP status
+codes. State-changing API routes are intentionally deferred until an explicit
+non-browser CSRF/authentication policy is approved.
+
 ## Deploy to a standalone Tomcat 10.1
 
 1. Build the WAR.
@@ -496,8 +520,9 @@ Planned packages: `controller`, `service`, `dao`, `model`, `filter`, `util`.
 - **Milestone 5 — pickup codes, fulfilment and exchange history:** complete
   (hashed one-time codes, rotation, attempt limiting, manager-verified
   handover, immutable exchange audit trail, tests).
-- **Milestone 6 and later:** not started. Notifications and the REST API are
-  still to come.
+- **Milestone 6:** in progress (notifications, administrator user controls and
+  a read-only API are implemented; resource moderation and API mutation policy
+  remain to be completed).
 
 ## Manual actions still required
 

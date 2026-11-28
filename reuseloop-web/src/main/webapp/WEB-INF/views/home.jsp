@@ -6,36 +6,25 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>ReUseLoop - Campus Exchange</title>
+    <jsp:include page="/WEB-INF/views/common/styles.jsp"/>
 </head>
 <body>
-    <h1>Welcome to ReUseLoop!</h1>
-    <p>Campus Resource Exchange and Reuse Platform</p>
-
-    <c:if test="${not empty sessionScope.authUser}">
-        <p>
-            Signed in as
-            <strong><c:out value="${sessionScope.authUser.fullName}"/></strong>
-            (<c:out value="${sessionScope.authUser.role.label}"/>).
-        </p>
-
-        <nav>
-            <a href="${pageContext.request.contextPath}/home">Home</a>
-            <c:if test="${sessionScope.authUser.staffOrAdmin}">
-                | <a href="${pageContext.request.contextPath}/staff/dashboard">Staff area</a>
-            </c:if>
-            <c:if test="${sessionScope.authUser.admin}">
-                | <a href="${pageContext.request.contextPath}/admin/dashboard">Admin area</a>
-            </c:if>
-        </nav>
-
-        <form method="post" action="${pageContext.request.contextPath}/logout">
-            <input type="hidden" name="csrfToken"
-                   value="<c:out value='${sessionScope.csrfToken}'/>">
-            <button type="submit">Sign out</button>
-        </form>
-    </c:if>
-
-    <h2>Our mission</h2>
-    <p>Share resources, reduce waste, and help students.</p>
+    <jsp:include page="/WEB-INF/views/common/header.jsp"/>
+    <main class="hero">
+        <section class="hero-copy">
+            <p class="eyebrow">Campus resource exchange</p>
+            <h1>Give useful things a second life.</h1>
+            <p>ReUseLoop helps students and departments share books, equipment and materials instead of letting them go unused.</p>
+            <div class="hero-actions">
+                <a class="btn" href="${pageContext.request.contextPath}/resources">Browse resources</a>
+                <a class="btn secondary" href="${pageContext.request.contextPath}/resources/publish">Publish a resource</a>
+            </div>
+        </section>
+        <aside class="hero-panel">
+            <h2>Welcome back<c:if test="${not empty sessionScope.authUser}">, <c:out value="${sessionScope.authUser.fullName}"/></c:if>.</h2>
+            <p>Browse what is available, reserve what you need, and keep every exchange fair with a FIFO waiting list.</p>
+        </aside>
+    </main>
+    <jsp:include page="/WEB-INF/views/common/footer.jsp"/>
 </body>
 </html>

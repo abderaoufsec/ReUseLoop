@@ -8,3 +8,9 @@ _backups/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Local diagnostic artifacts (cookies, captured pages, curl output)
+/*.txt
+/*.html
+/HashGen.class
+/nul

@@ -1,0 +1,6 @@
+<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Notifications - ReUseLoop</title><jsp:include page="/WEB-INF/views/common/styles.jsp"/></head><body>
+<jsp:include page="/WEB-INF/views/common/header.jsp"/>
+<main><h1>Notifications</h1><p><c:out value="${unreadNotificationCount}"/> unread notification(s).</p>
+<c:choose><c:when test="${empty notifications}"><div class="empty"><p>You have no notifications.</p></div></c:when><c:otherwise><div class="grid"><c:forEach var="notification" items="${notifications}"><article class="card"><strong><c:out value="${notification.title}"/></strong><p><c:out value="${notification.body}"/></p><c:if test="${notification.unread}"><form method="post" action="${pageContext.request.contextPath}/notifications/read"><input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}"><input type="hidden" name="id" value="${notification.id}"><button class="btn secondary" type="submit">Mark read</button></form></c:if></article></c:forEach></div></c:otherwise></c:choose></main><jsp:include page="/WEB-INF/views/common/footer.jsp"/></body></html>

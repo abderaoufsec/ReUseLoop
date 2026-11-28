@@ -27,7 +27,7 @@ what is planned.
 - **Portable build.** Standard Maven WAR layout; no IDE-specific source
   folders and no container-specific compile dependencies.
 
-## 3. Current state (Milestone 4)
+## 3. Current state (Milestone 6)
 
 ```text
 Browser
@@ -81,7 +81,7 @@ Implemented:
 
 Not implemented yet:
 
-- Pooled connection pool (the current `DataSource` is not pooled).
+- Production sizing and monitoring for the bounded JDBC connection pool.
 - User profile management, e-mail verification, password reset, account
   lockout and rate limiting.
 - REST API and notifications.
@@ -233,7 +233,7 @@ This is implemented and enforced by the database:
    active reservations that have passed `expires_at`.
 5. **Pickup codes** are unique when present and stored only as hashes.
 
-Implemented application-level behaviour (Milestone 4):
+Implemented application-level behaviour (Milestones 4 and 5):
 
 - A reservation attempt runs in a single database transaction owned by
   `ReservationService`.
@@ -353,8 +353,7 @@ Password policy: 10–128 characters with at least one letter and one digit.
 - Reservations: item-row locking plus a partial unique index prevent duplicate
   active holds; claimant identity always comes from the session; cancellation
   and expiry run in locked transactions.
-- Pickup codes: planned for Milestone 5; generated randomly, stored hashed,
-  single-use and expiring.
+- Pickup codes: generated randomly, stored hashed, single-use and expiring.
 
 ## 11. Deployment topology
 
@@ -385,7 +384,7 @@ Database configuration flow:
 Environment variables
   -> DatabaseConfig.fromEnvironment()
   -> DataSourceFactory.create(config)
-  -> PGSimpleDataSource
+  -> HikariCP connection pool
   -> Database.getDataSource() / Database.getConnection()
   -> UserDao / JdbcUserDao
 ```
@@ -436,20 +435,17 @@ services.
 concepts. An ORM would hide the locking behavior that the reservation feature
 must prove.
 
-### ADR-006: `PGSimpleDataSource` first, pooling later
+### ADR-006: Bounded JDBC connection pooling
 
-**Decision:** build the application `DataSource` with the PostgreSQL driver's
-`PGSimpleDataSource` in Milestone 1.
+**Decision:** build the application `DataSource` with HikariCP, configured with
+a maximum of ten connections and development-safe timeouts.
 
-**Reason:** it is a standard `javax.sql.DataSource` with no extra dependency,
-so DAO code depends only on `DataSource`. It is not a connection pool, which
-is acceptable for the current schema-focused milestone. A pooled
-implementation (for example HikariCP) can replace `DataSourceFactory` later
-without changing DAO or service code.
+**Reason:** every DAO already depends on `DataSource`, so pooling improves
+connection reuse and concurrent request throughput without changing
+persistence contracts.
 
-**Revisit:** before production load. The Milestone 4 concurrency tests already
-run against `PGSimpleDataSource`; the item-row lock, not the pool, provides
-correctness. Pooling would only improve throughput and connection reuse.
+**Revisit:** tune pool limits and database monitoring for the deployment size.
+The item-row lock, not the pool, remains the reservation correctness mechanism.
 
 ### ADR-007: One physical item per `items` row
 
@@ -508,7 +504,7 @@ also keeps the HTTP contract free of a privileged `role` parameter.
 | 3 | Resource publication and owner management | Complete |
 | 4 | Claims, FIFO waiting list, atomic reservations, cancellation, expiration, concurrency tests | Complete |
 | 5 | Pickup codes, fulfilment, exchange history | Complete |
-| 6 | Admin dashboard, REST API, notifications | Not started |
+| 6 | Notifications, administrator user controls and read-only session API | In progress |
 
 Each milestone must leave a compiling, testable application with updated
 documentation.
@@ -522,8 +518,7 @@ documentation.
   require a future `item_units` table and a per-unit reservation model.
 - Pickup codes are delivered only through the web UI; there is no e-mail or SMS
   channel yet.
-- Waiting-list promotion and completed exchanges are visible on the relevant
-  pages but do not yet send a notification.
+- Notifications are in-app only; no e-mail or SMS provider is configured.
 - The schema is applied manually with numbered SQL scripts; there is no
   migration tool yet.
 - Sessions are stored in Tomcat memory; a multi-node deployment would need

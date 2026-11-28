@@ -6,8 +6,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Register - ReUseLoop</title>
+    <jsp:include page="/WEB-INF/views/common/styles.jsp"/>
 </head>
-<body>
+<body class="auth-shell"><main class="auth-card">
+    <a class="brand" href="${pageContext.request.contextPath}/home">ReUseLoop</a>
     <h1>Create a student account</h1>
     <p>Public registration always creates a student account. Staff and
        administrator roles are assigned by the university.</p>
@@ -63,6 +65,6 @@
     </form>
 
     <p>Already registered? <a href="${pageContext.request.contextPath}/login">Sign in</a></p>
-    <p><a href="${pageContext.request.contextPath}/home">Back to home</a></p>
+</main>
 </body>
 </html>

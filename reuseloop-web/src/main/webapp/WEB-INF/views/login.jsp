@@ -6,9 +6,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sign in - ReUseLoop</title>
+    <jsp:include page="/WEB-INF/views/common/styles.jsp"/>
 </head>
-<body>
-    <h1>Sign in to ReUseLoop</h1>
+<body class="auth-shell">
+<main class="auth-card">
+    <a class="brand" href="${pageContext.request.contextPath}/home">ReUseLoop</a>
+    <h1>Sign in</h1>
+    <p class="meta">Continue to your campus resource exchange.</p>
 
     <c:if test="${registered}">
         <p role="status">Your account was created. You can sign in now.</p>
@@ -39,7 +43,7 @@
         <button type="submit">Sign in</button>
     </form>
 
-    <p>No account yet? <a href="${pageContext.request.contextPath}/register">Register</a></p>
-    <p><a href="${pageContext.request.contextPath}/home">Back to home</a></p>
+    <p>No account yet? <a href="${pageContext.request.contextPath}/register">Create an account</a></p>
+</main>
 </body>
 </html>

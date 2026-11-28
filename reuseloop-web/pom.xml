@@ -55,6 +55,13 @@
             <version>42.7.8</version>
         </dependency>
 
+        <!-- Bounded JDBC connection pool for servlet request concurrency. -->
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+            <version>6.2.1</version>
+        </dependency>
+
         <!-- JSON support (used by the future REST API) -->
         <dependency>
             <groupId>com.google.code.gson</groupId>
