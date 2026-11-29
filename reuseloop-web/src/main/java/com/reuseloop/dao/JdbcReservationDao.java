@@ -5,10 +5,10 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 
 import javax.sql.DataSource;
@@ -18,11 +18,10 @@ import com.reuseloop.model.Reservation;
 import com.reuseloop.model.ReservationStatus;
 
 /**
- * JDBC implementation of {@link ReservationDao}. The item row lock used here
- * is the serialization point for all claim, cancel, expiry and delete
- * operations on one resource.
+ * Reads and updates reservations.
+ * The item lock is the point where simultaneous requests are serialized.
  */
-public final class JdbcReservationDao implements ReservationDao {
+public class JdbcReservationDao implements ReservationDao {
 
     private static final String COLUMNS =
             "r.id, r.item_id, r.user_id, r.claim_id, r.status, r.expires_at, "
@@ -39,7 +38,7 @@ public final class JdbcReservationDao implements ReservationDao {
     private final DataSource dataSource;
 
     public JdbcReservationDao(DataSource dataSource) {
-        this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
+        this.dataSource = dataSource;
     }
 
     @Override
@@ -58,7 +57,7 @@ public final class JdbcReservationDao implements ReservationDao {
             statement.setLong(1, itemId);
             statement.setLong(2, userId);
             if (claimId == null) {
-                statement.setNull(3, java.sql.Types.BIGINT);
+                statement.setNull(3, Types.BIGINT);
             } else {
                 statement.setLong(3, claimId);
             }

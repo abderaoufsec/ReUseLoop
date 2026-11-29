@@ -1,6 +1,5 @@
 package com.reuseloop.util;
 
-import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -10,14 +9,12 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
 /**
- * PBKDF2-HMAC-SHA256 password hashing with a unique random salt per password.
+ * Hashes passwords with PBKDF2-HMAC-SHA256 and a different random salt each
+ * time. The stored text looks like:
  *
- * <p>Stored format:</p>
+ * <pre>pbkdf2-sha256$iterations$salt$hash</pre>
  *
- * <pre>pbkdf2-sha256$&lt;iterations&gt;$&lt;salt base64url&gt;$&lt;hash base64url&gt;</pre>
- *
- * <p>The plaintext password is never persisted or logged. Verification uses a
- * constant-time comparison.</p>
+ * The real password is never saved anywhere.
  */
 public final class PasswordHasher {
 
@@ -113,12 +110,4 @@ public final class PasswordHasher {
         }
     }
 
-    /**
-     * Convenience for callers that only need to check the algorithm marker.
-     */
-    public static boolean isEncodedHash(String value) {
-        return value != null
-                && value.getBytes(StandardCharsets.US_ASCII).length > 0
-                && value.startsWith(PREFIX + "$");
-    }
 }

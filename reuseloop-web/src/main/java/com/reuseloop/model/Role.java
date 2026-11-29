@@ -1,11 +1,8 @@
 package com.reuseloop.model;
 
 /**
- * Application roles. The database stores lower-case values, while the Java
- * enum uses upper-case constants for type safety.
- *
- * <p>The role is always read from the database. It is never accepted from a
- * registration form or any other browser-supplied value.</p>
+ * The three account roles. The role always comes from the database, never
+ * from a form.
  */
 public enum Role {
 

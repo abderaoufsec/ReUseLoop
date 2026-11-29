@@ -8,7 +8,6 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 
 import javax.sql.DataSource;
@@ -17,15 +16,12 @@ import com.reuseloop.model.Category;
 import com.reuseloop.model.Resource;
 
 /**
- * JDBC implementation of {@link ResourceDao}.
+ * Reads and writes the items table.
  *
- * <p>Every statement uses bound parameters, which prevents SQL injection.
- * Each operation obtains a short-lived connection from the application
- * {@link DataSource}. The dynamic search query builds its {@code WHERE} clause
- * from trusted, service-supplied criteria only; raw user input is bound as a
- * parameter, never interpolated into SQL.</p>
+ * Search conditions are added to the SQL string, but every user value is
+ * passed as a bound parameter, so SQL injection is not possible.
  */
-public final class JdbcResourceDao implements ResourceDao {
+public class JdbcResourceDao implements ResourceDao {
 
     private static final String BASE_COLUMNS =
             "i.id, i.owner_id, i.category_id, i.title, i.description, "
@@ -47,13 +43,11 @@ public final class JdbcResourceDao implements ResourceDao {
     private final DataSource dataSource;
 
     public JdbcResourceDao(DataSource dataSource) {
-        this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
+        this.dataSource = dataSource;
     }
 
     @Override
     public Resource insert(Resource resource) {
-        Objects.requireNonNull(resource, "resource");
-
         String sql = """
                 INSERT INTO items
                     (owner_id, category_id, title, description, item_condition,
@@ -97,8 +91,6 @@ public final class JdbcResourceDao implements ResourceDao {
 
     @Override
     public int update(Resource resource) {
-        Objects.requireNonNull(resource, "resource");
-
         String sql = """
                 UPDATE items
                 SET category_id = ?, title = ?, description = ?,
@@ -182,8 +174,6 @@ public final class JdbcResourceDao implements ResourceDao {
 
     @Override
     public long count(ResourceCriteria criteria) {
-        Objects.requireNonNull(criteria, "criteria");
-
         StringBuilder sql = new StringBuilder(
                 "SELECT COUNT(*) " + FROM + " WHERE 1 = 1");
         List<Object> parameters = new ArrayList<>();
@@ -204,8 +194,6 @@ public final class JdbcResourceDao implements ResourceDao {
 
     @Override
     public List<Resource> findPage(ResourceCriteria criteria) {
-        Objects.requireNonNull(criteria, "criteria");
-
         StringBuilder sql = new StringBuilder(
                 "SELECT " + FULL_COLUMNS + " " + FROM + " WHERE 1 = 1");
         List<Object> parameters = new ArrayList<>();

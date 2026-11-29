@@ -1,6 +1,5 @@
 package com.reuseloop.model;
 
-import java.util.Objects;
 
 /**
  * Validated input for creating or updating a resource. Populated by the

@@ -13,8 +13,8 @@ import jakarta.servlet.annotation.WebListener;
 import com.reuseloop.service.ReservationService;
 
 /**
- * Periodically expires active reservations. The claim path also performs lazy
- * expiration, so correctness does not depend on the exact scheduler interval.
+ * Background job that expires reservations after their 48-hour limit.
+ * The claim path also checks expiry, so the exact interval is not critical.
  */
 @WebListener
 public class ReservationExpiryListener implements ServletContextListener {

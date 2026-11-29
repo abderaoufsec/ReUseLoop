@@ -118,12 +118,19 @@ class ReservationServiceTest {
                 () -> service.requestResource(itemId, null, owner));
     }
 
+    /**
+     * The application never schedules an item for the future, so the database
+     * timestamp must not block a reservation. Checking it caused false
+     * failures whenever the database clock was a few seconds ahead of Java.
+     */
     @Test
-    void futureAvailabilityIsRejected() {
+    void itemCanBeReservedEvenIfDatabaseTimestampIsInTheFuture() {
         long itemId = store.item(owner, "available", NOW.plusSeconds(3600));
 
-        assertThrows(ReservationNotAllowedException.class,
-                () -> service.requestResource(itemId, null, alice));
+        ClaimResult result = service.requestResource(itemId, null, alice);
+
+        assertTrue(result.isReserved());
+        assertEquals("reserved", store.items.get(itemId).status());
     }
 
     @Test

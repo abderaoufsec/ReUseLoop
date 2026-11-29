@@ -6,19 +6,10 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.Locale;
-import java.util.Objects;
 
 /**
- * One-time pickup code generation and hashing.
- *
- * <p>Codes are shown to the recipient once and stored only as a SHA-256 hash.
- * The alphabet omits visually ambiguous characters (0/O, 1/I/L), and codes are
- * grouped for readability. Verification normalizes user input by removing
- * spaces and hyphens and upper-casing it.</p>
- *
- * <p>Codes carry enough entropy (10 characters from a 32-symbol alphabet) that
- * a plain hash is sufficient; no password-style slow hash is needed because
- * the input is not user-chosen and the search space is large.</p>
+ * Creates and checks the short one-time codes used at pickup.
+ * Only a SHA-256 hash of the code is stored in the database.
  */
 public final class PickupCodes {
 
@@ -48,7 +39,6 @@ public final class PickupCodes {
      * alphanumeric characters are kept.
      */
     public static String normalize(String code) {
-        Objects.requireNonNull(code, "code");
         String upper = code.toUpperCase(Locale.ROOT);
         StringBuilder normalized = new StringBuilder(upper.length());
         for (int index = 0; index < upper.length(); index++) {

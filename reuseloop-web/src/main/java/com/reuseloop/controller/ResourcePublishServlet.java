@@ -19,6 +19,7 @@ import com.reuseloop.model.Resource;
 import com.reuseloop.model.ResourceInput;
 import com.reuseloop.model.User;
 import com.reuseloop.service.ResourceService;
+import com.reuseloop.service.ValidationException;
 import com.reuseloop.util.AuthSession;
 import com.reuseloop.util.CsrfToken;
 import com.reuseloop.util.ImageStore;
@@ -40,8 +41,8 @@ public class ResourcePublishServlet extends HttpServlet {
     private static final List<String> CONDITIONS =
             List.of("new", "like_new", "good", "fair", "poor");
 
-    private transient volatile ResourceService resourceService;
-    private transient volatile ImageStore imageStore;
+    private transient ResourceService resourceService;
+    private transient ImageStore imageStore;
 
     public ResourcePublishServlet() {
     }
@@ -127,7 +128,7 @@ public class ResourcePublishServlet extends HttpServlet {
             response.sendRedirect(
                     request.getContextPath() + "/resources/detail?id=" + created.id());
             return;
-        } catch (com.reuseloop.service.ValidationException exception) {
+        } catch (ValidationException exception) {
             if (imageSaved) {
                 imageStore().delete(imageUrl);
                 imageUrl = null;
@@ -216,32 +217,18 @@ public class ResourcePublishServlet extends HttpServlet {
         }
     }
 
-    private ResourceService resourceService() {
-        ResourceService current = resourceService;
-        if (current == null) {
-            synchronized (this) {
-                current = resourceService;
-                if (current == null) {
-                    current = ResourceService.createDefault();
-                    resourceService = current;
-                }
-            }
+    private synchronized ResourceService resourceService() {
+        if (resourceService == null) {
+            resourceService = ResourceService.createDefault();
         }
-        return current;
+        return resourceService;
     }
 
-    private ImageStore imageStore() {
-        ImageStore current = imageStore;
-        if (current == null) {
-            synchronized (this) {
-                current = imageStore;
-                if (current == null) {
-                    current = new ImageStore(resolveBaseDir());
-                    imageStore = current;
-                }
-            }
+    private synchronized ImageStore imageStore() {
+        if (imageStore == null) {
+            imageStore = new ImageStore(resolveBaseDir());
         }
-        return current;
+        return imageStore;
     }
 
     private Path resolveBaseDir() {

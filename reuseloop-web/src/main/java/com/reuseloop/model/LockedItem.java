@@ -3,8 +3,8 @@ package com.reuseloop.model;
 import java.time.Instant;
 
 /**
- * Minimal item snapshot read with {@code SELECT ... FOR UPDATE} while a
- * borrowing transaction is in progress.
+ * The few item fields needed while a reservation transaction holds the row
+ * lock.
  */
 public record LockedItem(
         long id,

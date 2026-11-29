@@ -1,6 +1,5 @@
 package com.reuseloop.model;
 
-import java.util.Objects;
 
 /**
  * Internal authentication result: the safe user plus the stored password
@@ -10,8 +9,6 @@ import java.util.Objects;
 public record UserCredentials(User user, String passwordHash) {
 
     public UserCredentials {
-        Objects.requireNonNull(user, "user");
-        Objects.requireNonNull(passwordHash, "passwordHash");
     }
 
     @Override

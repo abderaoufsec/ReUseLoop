@@ -1,14 +1,10 @@
 package com.reuseloop.util;
 
 import java.util.Map;
-import java.util.Objects;
 
 /**
- * Immutable database configuration read from process environment variables.
- *
- * <p>Credentials must never be committed to the repository. The application
- * reads them at runtime from the environment, which works for Maven, Eclipse,
- * VS Code and Tomcat without changing source code.</p>
+ * Database settings read from environment variables, so passwords are never
+ * written in the source code or committed to Git.
  */
 public record DatabaseConfig(String url, String username, String password) {
 
@@ -41,8 +37,6 @@ public record DatabaseConfig(String url, String username, String password) {
     }
 
     static DatabaseConfig from(Map<String, String> environment) {
-        Objects.requireNonNull(environment, "environment");
-
         return new DatabaseConfig(
                 environment.get(ENV_URL),
                 environment.get(ENV_USER),

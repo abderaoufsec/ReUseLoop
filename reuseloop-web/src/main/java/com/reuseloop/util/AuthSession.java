@@ -1,6 +1,5 @@
 package com.reuseloop.util;
 
-import java.util.Objects;
 import java.util.Optional;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -9,11 +8,8 @@ import jakarta.servlet.http.HttpSession;
 import com.reuseloop.model.User;
 
 /**
- * Centralized session handling for authentication.
- *
- * <p>Login always discards the pre-authentication session and creates a new
- * one. This prevents session fixation, because any identifier known before
- * login is no longer valid afterwards.</p>
+ * Small helper for reading and changing the logged-in user in the session.
+ * Login creates a brand-new session, which protects against session fixation.
  */
 public final class AuthSession {
 
@@ -24,9 +20,6 @@ public final class AuthSession {
     }
 
     public static void login(HttpServletRequest request, User user) {
-        Objects.requireNonNull(request, "request");
-        Objects.requireNonNull(user, "user");
-
         HttpSession existing = request.getSession(false);
         if (existing != null) {
             existing.invalidate();

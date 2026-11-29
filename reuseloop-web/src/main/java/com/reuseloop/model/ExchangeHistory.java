@@ -1,13 +1,9 @@
 package com.reuseloop.model;
 
 import java.time.Instant;
-import java.util.Objects;
 
 /**
- * Immutable record of a completed pickup or handover.
- *
- * <p>{@code itemTitle}, {@code ownerName} and {@code recipientName} are
- * read-side enrichments populated by joined queries.</p>
+ * One completed handover. These rows are never changed or deleted.
  */
 public record ExchangeHistory(
         long id,
@@ -25,8 +21,6 @@ public record ExchangeHistory(
         String recipientName) {
 
     public ExchangeHistory {
-        Objects.requireNonNull(exchangeType, "exchangeType");
-        Objects.requireNonNull(exchangedAt, "exchangedAt");
     }
 
     // Explicit getters keep JSP/EL access straightforward.

@@ -27,7 +27,7 @@ public class ClaimRejectServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
 
-    private transient volatile ReservationService reservationService;
+    private transient ReservationService reservationService;
 
     public ClaimRejectServlet() {
     }
@@ -98,17 +98,10 @@ public class ClaimRejectServlet extends HttpServlet {
         return contextPath == null || contextPath.isEmpty() ? "" : contextPath;
     }
 
-    private ReservationService reservationService() {
-        ReservationService current = reservationService;
-        if (current == null) {
-            synchronized (this) {
-                current = reservationService;
-                if (current == null) {
-                    current = ReservationService.createDefault();
-                    reservationService = current;
-                }
-            }
+    private synchronized ReservationService reservationService() {
+        if (reservationService == null) {
+            reservationService = ReservationService.createDefault();
         }
-        return current;
+        return reservationService;
     }
 }

@@ -3,7 +3,6 @@ package com.reuseloop.service;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -18,13 +17,10 @@ import com.reuseloop.util.Database;
 import com.reuseloop.util.PasswordHasher;
 
 /**
- * Registration and authentication rules.
+ * Registration and login rules.
  *
- * <p>Registration can only create {@link Role#STUDENT} accounts. Elevating a
- * user to staff or administrator is an administrative database operation, not
- * an HTTP input. Login treats every failure identically and always performs a
- * PBKDF2 verification, including for unknown e-mail addresses, to reduce
- * user-enumeration timing differences.</p>
+ * Registration always creates a student. Staff and admin accounts are created
+ * by a database administrator, so a form cannot choose its own role.
  */
 public class AuthService {
 
@@ -39,6 +35,11 @@ public class AuthService {
 
     private final UserDao userDao;
     private final PasswordHasher passwordHasher;
+
+    /**
+     * A fake hash used when the e-mail is unknown. Login then still spends time
+     * hashing, so attackers cannot easily tell which e-mails exist.
+     */
     private final String dummyHash;
 
     public AuthService(UserDao userDao) {
@@ -46,23 +47,16 @@ public class AuthService {
     }
 
     public AuthService(UserDao userDao, PasswordHasher passwordHasher) {
-        this.userDao = Objects.requireNonNull(userDao, "userDao");
-        this.passwordHasher = Objects.requireNonNull(
-                passwordHasher, "passwordHasher");
+        this.userDao = userDao;
+        this.passwordHasher = passwordHasher;
         this.dummyHash = passwordHasher.hash(UUID.randomUUID().toString());
     }
 
-    /**
-     * Creates the production service against the configured database.
-     */
     public static AuthService createDefault() {
         return new AuthService(new JdbcUserDao(Database.getDataSource()));
     }
 
-    public User register(
-            String fullName,
-            String email,
-            String password,
+    public User register(String fullName, String email, String password,
             String confirmPassword) {
 
         Map<String, String> errors = new LinkedHashMap<>();
@@ -96,13 +90,10 @@ public class AuthService {
         String passwordHash = passwordHasher.hash(password);
 
         try {
-            // Role.STUDENT is a server-side constant. No request value can
-            // influence it.
-            return userDao.insert(
-                    cleanEmail, passwordHash, cleanName, Role.STUDENT);
+            return userDao.insert(cleanEmail, passwordHash, cleanName, Role.STUDENT);
         } catch (DuplicateEmailException exception) {
-            throw new ValidationException(
-                    "email", "An account with this e-mail address already exists.");
+            throw new ValidationException("email",
+                    "An account with this e-mail address already exists.");
         }
     }
 
@@ -116,11 +107,11 @@ public class AuthService {
         Optional<UserCredentials> found =
                 userDao.findCredentialsByEmail(cleanEmail);
 
-        String encodedHash = found
+        String storedHash = found
                 .map(UserCredentials::passwordHash)
                 .orElse(dummyHash);
 
-        boolean passwordMatches = passwordHasher.verify(password, encodedHash);
+        boolean passwordMatches = passwordHasher.verify(password, storedHash);
 
         if (found.isEmpty() || !passwordMatches) {
             throw new AuthenticationException();
@@ -135,13 +126,11 @@ public class AuthService {
     }
 
     public static String normalizeEmail(String email) {
-        return email == null
-                ? ""
-                : email.trim().toLowerCase(Locale.ROOT);
+        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
     }
 
-    private static void validatePassword(
-            String password, Map<String, String> errors) {
+    private static void validatePassword(String password,
+            Map<String, String> errors) {
 
         if (password == null || password.isEmpty()) {
             errors.put("password", "Password is required.");

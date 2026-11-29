@@ -1,17 +1,13 @@
 package com.reuseloop.util;
 
-import java.util.Objects;
-
 import javax.sql.DataSource;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 
 /**
- * Creates the application's {@link DataSource}.
- *
- * <p>A bounded HikariCP pool makes connection reuse safe under concurrent
- * servlet traffic while keeping the DAO contract as plain {@link DataSource}.</p>
+ * Creates the shared HikariCP connection pool. Reusing a small pool is much
+ * faster than opening a new database connection for every request.
  */
 public final class DataSourceFactory {
 
@@ -22,8 +18,6 @@ public final class DataSourceFactory {
     }
 
     public static DataSource create(DatabaseConfig config) {
-        Objects.requireNonNull(config, "config");
-
         HikariConfig pool = new HikariConfig();
         pool.setJdbcUrl(config.url());
         // Explicit loading is required when the PostgreSQL driver lives in a

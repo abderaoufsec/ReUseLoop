@@ -1,13 +1,10 @@
 package com.reuseloop.model;
 
 import java.time.Instant;
-import java.util.Objects;
 
 /**
- * A FIFO request/waiting-list entry for a resource.
- *
- * <p>{@code itemTitle} and {@code claimantName} are read-side enrichments used
- * by the JSP views. They are populated by joined queries.</p>
+ * A request for a resource. Pending claims form the first-come,
+ * first-served waiting list.
  */
 public record Claim(
         long id,
@@ -23,7 +20,6 @@ public record Claim(
         String claimantName) {
 
     public Claim {
-        Objects.requireNonNull(status, "status");
     }
 
     // Explicit getters keep JSP/EL access straightforward.

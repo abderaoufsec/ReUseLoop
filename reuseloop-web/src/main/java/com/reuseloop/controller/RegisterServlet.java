@@ -25,7 +25,7 @@ public class RegisterServlet extends HttpServlet {
     private static final String REGISTER_VIEW =
             "/WEB-INF/views/register.jsp";
 
-    private transient volatile AuthService authService;
+    private transient AuthService authService;
 
     public RegisterServlet() {
     }
@@ -94,17 +94,10 @@ public class RegisterServlet extends HttpServlet {
                 .forward(request, response);
     }
 
-    private AuthService authService() {
-        AuthService current = authService;
-        if (current == null) {
-            synchronized (this) {
-                current = authService;
-                if (current == null) {
-                    current = AuthService.createDefault();
-                    authService = current;
-                }
-            }
+    private synchronized AuthService authService() {
+        if (authService == null) {
+            authService = AuthService.createDefault();
         }
-        return current;
+        return authService;
     }
 }

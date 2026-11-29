@@ -1,17 +1,10 @@
 package com.reuseloop.model;
 
 import java.time.Instant;
-import java.util.Objects;
 
 /**
- * A reusable campus resource published by a student or a department staff
- * member. One row represents one listing; {@code quantity} is the number of
- * copies offered.
- *
- * <p>Fields are populated from the {@code items} table together with the
- * category name and the owner's department (joined from {@code users}) so the
- * service can enforce ownership and department-based authorization without
- * extra queries.</p>
+ * One published resource (one row in the items table).
+ * The category name and owner department come from joined tables.
  */
 public record Resource(
         long id,
@@ -30,11 +23,6 @@ public record Resource(
         String ownerDepartment) {
 
     public Resource {
-        Objects.requireNonNull(title, "title");
-        Objects.requireNonNull(description, "description");
-        Objects.requireNonNull(itemCondition, "itemCondition");
-        Objects.requireNonNull(status, "status");
-        Objects.requireNonNull(location, "location");
         // categoryName and ownerDepartment are read-side enrichments populated
         // by joined queries; they may be absent on write-side instances.
     }

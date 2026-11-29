@@ -4,21 +4,18 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
 import jakarta.servlet.http.Part;
 
 /**
- * Secure storage for uploaded resource images.
+ * Stores uploaded resource images safely.
  *
- * <p>Uploaded files are validated by magic bytes (not by the browser-supplied
- * content type or file name), size-limited, and stored under a server-generated
- * UUID file name. The original file name is never used on disk, which prevents
- * path traversal and file overwrites. Only image file names are ever returned
- * for storage in the database.</p>
+ * The browser's file name is never used on disk. We check the real image type
+ * from its first bytes and save it under a random UUID name.
  */
 public final class ImageStore {
 
@@ -29,7 +26,7 @@ public final class ImageStore {
     private final Path baseDir;
 
     public ImageStore(Path baseDir) {
-        this.baseDir = Objects.requireNonNull(baseDir, "baseDir");
+        this.baseDir = baseDir;
         try {
             Files.createDirectories(baseDir);
         } catch (IOException exception) {
@@ -48,8 +45,6 @@ public final class ImageStore {
      *         image, too large, or otherwise unsafe
      */
     public String savePart(Part part) throws IOException {
-        Objects.requireNonNull(part, "part");
-
         String submittedFileName = part.getSubmittedFileName();
         if (submittedFileName == null || submittedFileName.isBlank()) {
             throw new IllegalArgumentException("No image file was provided.");
@@ -66,8 +61,7 @@ public final class ImageStore {
     public String saveStream(String submittedFileName, InputStream input, long size)
             throws IOException {
 
-        Objects.requireNonNull(submittedFileName, "submittedFileName");
-        if (submittedFileName.isBlank()) {
+        if (submittedFileName == null || submittedFileName.isBlank()) {
             throw new IllegalArgumentException("No image file was provided.");
         }
 
@@ -105,8 +99,8 @@ public final class ImageStore {
      * name (no directory separators) so path traversal is impossible.
      */
     public Path pathOf(String fileName) {
-        Objects.requireNonNull(fileName, "fileName");
-        if (fileName.isBlank()
+        if (fileName == null
+                || fileName.isBlank()
                 || fileName.contains("/")
                 || fileName.contains("\\")
                 || fileName.equals(".")
@@ -169,7 +163,7 @@ public final class ImageStore {
             }
             total += read;
         }
-        return total == limit ? buffer : java.util.Arrays.copyOf(buffer, total);
+        return total == limit ? buffer : Arrays.copyOf(buffer, total);
     }
 
     /**
@@ -192,9 +186,5 @@ public final class ImageStore {
             return "webp";
         }
         return null;
-    }
-
-    private ImageStore() {
-        throw new AssertionError("unreachable");
     }
 }

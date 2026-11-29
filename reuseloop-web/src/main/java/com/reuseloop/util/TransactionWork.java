@@ -4,7 +4,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 
 /**
- * Work executed inside a single JDBC transaction.
+ * The database work to run inside one transaction.
  */
 @FunctionalInterface
 public interface TransactionWork<T> {

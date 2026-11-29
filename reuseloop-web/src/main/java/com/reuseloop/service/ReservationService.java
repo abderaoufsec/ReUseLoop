@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 
 import com.reuseloop.dao.ClaimDao;
@@ -19,9 +18,9 @@ import com.reuseloop.dao.JdbcExchangeHistoryDao;
 import com.reuseloop.dao.JdbcNotificationDao;
 import com.reuseloop.dao.JdbcReservationDao;
 import com.reuseloop.dao.JdbcResourceDao;
+import com.reuseloop.dao.NotificationDao;
 import com.reuseloop.dao.ReservationDao;
 import com.reuseloop.dao.ResourceDao;
-import com.reuseloop.dao.NotificationDao;
 import com.reuseloop.model.BorrowingState;
 import com.reuseloop.model.Claim;
 import com.reuseloop.model.ClaimQueue;
@@ -39,18 +38,11 @@ import com.reuseloop.util.PickupCodes;
 import com.reuseloop.util.TransactionRunner;
 
 /**
- * Reservation, FIFO waiting-list and fulfilment engine.
+ * Reservation, waiting-list and pickup-code logic.
  *
- * <p>All state-changing operations lock the item row with
- * {@code SELECT ... FOR UPDATE} before reading or changing claims and
- * reservations. The database partial unique index on active reservations is a
- * final backstop, but the normal correctness mechanism is the item lock plus a
- * single transaction.</p>
- *
- * <p>Pickup codes are generated per active reservation, stored only as a
- * SHA-256 hash, and verified by the item owner, matching department staff or an
- * administrator. A successful verification creates an immutable
- * {@code exchange_history} row.</p>
+ * The important idea is simple: before touching a resource, we lock its row
+ * with SELECT ... FOR UPDATE. That makes simultaneous requests wait for each
+ * other, so two people can never reserve the same item at the same time.
  */
 public class ReservationService {
 
@@ -69,36 +61,27 @@ public class ReservationService {
     private final NotificationDao notificationDao;
     private final Clock clock;
 
-    public ReservationService(
-            TransactionRunner transactions,
-            ResourceDao resourceDao,
-            ClaimDao claimDao,
-            ReservationDao reservationDao,
-            ExchangeHistoryDao exchangeHistoryDao,
+    public ReservationService(TransactionRunner transactions,
+            ResourceDao resourceDao, ClaimDao claimDao,
+            ReservationDao reservationDao, ExchangeHistoryDao exchangeHistoryDao,
             Clock clock) {
         this(transactions, resourceDao, claimDao, reservationDao,
                 exchangeHistoryDao, null, clock);
     }
 
-    /** Constructor used by production and notification-aware integration tests. */
-    public ReservationService(TransactionRunner transactions, ResourceDao resourceDao,
-            ClaimDao claimDao, ReservationDao reservationDao,
-            ExchangeHistoryDao exchangeHistoryDao, NotificationDao notificationDao,
-            Clock clock) {
-
-        this.transactions = Objects.requireNonNull(transactions, "transactions");
-        this.resourceDao = Objects.requireNonNull(resourceDao, "resourceDao");
-        this.claimDao = Objects.requireNonNull(claimDao, "claimDao");
-        this.reservationDao = Objects.requireNonNull(reservationDao, "reservationDao");
-        this.exchangeHistoryDao = Objects.requireNonNull(exchangeHistoryDao,
-                "exchangeHistoryDao");
+    public ReservationService(TransactionRunner transactions,
+            ResourceDao resourceDao, ClaimDao claimDao,
+            ReservationDao reservationDao, ExchangeHistoryDao exchangeHistoryDao,
+            NotificationDao notificationDao, Clock clock) {
+        this.transactions = transactions;
+        this.resourceDao = resourceDao;
+        this.claimDao = claimDao;
+        this.reservationDao = reservationDao;
+        this.exchangeHistoryDao = exchangeHistoryDao;
         this.notificationDao = notificationDao;
-        this.clock = Objects.requireNonNull(clock, "clock");
+        this.clock = clock;
     }
 
-    /**
-     * Production service using the configured application database.
-     */
     public static ReservationService createDefault() {
         return new ReservationService(
                 new JdbcTransactionRunner(Database.getDataSource()),
@@ -111,31 +94,31 @@ public class ReservationService {
     }
 
     /**
-     * Claims an item, either creating an immediate reservation or joining the
-     * FIFO waiting list.
+     * Reserve immediately if the item is free, otherwise join the waiting list.
      */
     public ClaimResult requestResource(long itemId, String message, User requester) {
-        Objects.requireNonNull(requester, "requester");
         requireActive(requester);
         if (itemId <= 0) {
             throw new ReservationNotAllowedException("Select a valid resource.");
         }
-        String normalizedMessage = normalizeMessage(message);
+
+        String cleanMessage = normalizeMessage(message);
         Instant now = clock.instant();
 
         return transactions.inTransaction(connection -> {
             LockedItem item = lockItem(connection, itemId);
-            ensureReservable(item, requester, now);
+            ensureReservable(item, requester);
 
             Optional<Reservation> active = reservationDao
                     .findActiveByItemForUpdate(connection, itemId);
 
+            // An expired reservation is cleaned up before we decide anything.
             if (active.isPresent() && isDue(active.get(), now)) {
                 releaseReservation(connection, item, active.get(), true, now);
                 active = reservationDao.findActiveByItemForUpdate(connection, itemId);
             }
 
-            // A pending queue must never be bypassed by a new request.
+            // Never skip people who are already waiting.
             if (active.isEmpty() && claimDao.countPending(connection, itemId) > 0) {
                 promoteNext(connection, item, now);
                 active = reservationDao.findActiveByItemForUpdate(connection, itemId);
@@ -153,14 +136,15 @@ public class ReservationService {
                 }
 
                 Claim waiting = insertPendingClaim(connection, itemId,
-                        requester.id(), normalizedMessage, now);
+                        requester.id(), cleanMessage, now);
                 notify(connection, requester.id(), itemId, null, "waitlist_joined",
-                        "Waiting list joined", "You joined the waiting list for " + item.title() + ".", now);
+                        "Waiting list joined",
+                        "You joined the waiting list for " + item.title() + ".", now);
                 return new ClaimResult(waiting, null, null);
             }
 
             Claim claim = insertPendingClaim(connection, itemId,
-                    requester.id(), normalizedMessage, now);
+                    requester.id(), cleanMessage, now);
             if (claimDao.approve(connection, claim.id(), null, now) == 0) {
                 throw new ClaimConflictException(
                         "The claim could not be approved. Please try again.");
@@ -173,31 +157,24 @@ public class ReservationService {
                     "reservation_created", "Reservation created",
                     "Your reservation for " + item.title() + " is active.", now);
 
-            Claim approved = claimDao.findById(connection, claim.id())
-                    .orElse(claim);
-            return new ClaimResult(approved, issued.reservation(),
-                    issued.pickupCode());
+            Claim approved = claimDao.findById(connection, claim.id()).orElse(claim);
+            return new ClaimResult(approved, issued.reservation(), issued.pickupCode());
         });
     }
 
     public List<Claim> listMyClaims(User user) {
-        Objects.requireNonNull(user, "user");
         return claimDao.findByClaimant(user.id());
     }
 
     public List<Reservation> listMyReservations(User user) {
-        Objects.requireNonNull(user, "user");
         return reservationDao.findByUser(user.id());
     }
 
     public List<ExchangeHistory> listMyExchanges(User user) {
-        Objects.requireNonNull(user, "user");
         return exchangeHistoryDao.findByUser(user.id());
     }
 
     public BorrowingState getBorrowingState(long itemId, User viewer) {
-        Objects.requireNonNull(viewer, "viewer");
-
         return transactions.inTransaction(connection -> {
             Optional<Reservation> active = reservationDao
                     .findActiveByItemForUpdate(connection, itemId);
@@ -209,9 +186,9 @@ public class ReservationService {
 
             int queuePosition = 0;
             if (pending.isPresent()) {
-                long ahead = claimDao.countPendingBefore(connection, itemId,
+                long peopleAhead = claimDao.countPendingBefore(connection, itemId,
                         pending.get().id());
-                queuePosition = Math.toIntExact(ahead) + 1;
+                queuePosition = Math.toIntExact(peopleAhead) + 1;
             }
 
             return new BorrowingState(active.orElse(null), mine.orElse(null),
@@ -219,18 +196,15 @@ public class ReservationService {
         });
     }
 
-    /**
-     * Returns the full owner/staff view of an item's queue.
-     */
+    /** Owner/staff view of one item's waiting list. */
     public ClaimQueue getClaimQueue(long itemId, User manager) {
-        Objects.requireNonNull(manager, "manager");
         Resource item = resourceDao.findById(itemId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Resource not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Resource not found."));
         ensureCanManage(item, manager);
 
         List<Claim> pending = new ArrayList<>();
         List<Claim> decided = new ArrayList<>();
+
         for (Claim claim : claimDao.findByItem(itemId)) {
             if (claim.status() == ClaimStatus.PENDING) {
                 pending.add(claim);
@@ -238,14 +212,12 @@ public class ReservationService {
                 decided.add(claim);
             }
         }
+
         return new ClaimQueue(item, pending, decided);
     }
 
-    /**
-     * Cancels a pending claim. Returns the owning item id for redirects.
-     */
+    /** Cancels a pending claim and returns the item id for the redirect. */
     public long cancelClaim(long claimId, User actor) {
-        Objects.requireNonNull(actor, "actor");
         requireActive(actor);
         Instant now = clock.instant();
 
@@ -276,12 +248,8 @@ public class ReservationService {
         });
     }
 
-    /**
-     * Rejects a pending claim as the item owner, department staff or an
-     * administrator. Returns the owning item id for redirects.
-     */
+    /** Rejects a pending claim as owner, department staff or admin. */
     public long rejectClaim(long claimId, User actor) {
-        Objects.requireNonNull(actor, "actor");
         requireActive(actor);
         Instant now = clock.instant();
 
@@ -308,11 +276,12 @@ public class ReservationService {
                 throw new ClaimConflictException(
                         "The claim could not be rejected. Please refresh and try again.");
             }
-            notify(connection, claim.claimantId(), item.id(), null, "claim_rejected",
-                    "Waiting-list request declined", "Your request for " + item.title() + " was declined.", now);
 
-            // A pending claim normally accompanies a reserved item. If the item
-            // is actually free, make sure the next waiter is not skipped.
+            notify(connection, claim.claimantId(), item.id(), null, "claim_rejected",
+                    "Waiting-list request declined",
+                    "Your request for " + item.title() + " was declined.", now);
+
+            // If the item is actually free, give the next person a chance.
             if ("available".equals(item.status())
                     && reservationDao.findActiveByItemForUpdate(connection,
                             item.id()).isEmpty()
@@ -323,12 +292,8 @@ public class ReservationService {
         });
     }
 
-    /**
-     * Cancels an active reservation as the holder, item owner, matching
-     * department staff member or administrator. Returns the item id.
-     */
+    /** Cancels an active reservation and returns the item id. */
     public long cancelReservation(long reservationId, User actor) {
-        Objects.requireNonNull(actor, "actor");
         requireActive(actor);
         Instant now = clock.instant();
 
@@ -355,20 +320,15 @@ public class ReservationService {
                 throw new ReservationConflictException(
                         "The reservation changed. Please refresh and try again.");
             }
+
             reservationDao.updateItemStatus(connection, item.id(), "available");
             promoteNext(connection, item, now);
             return item.id();
         });
     }
 
-    /**
-     * Issues a fresh pickup code for the caller's active reservation. The
-     * previous code, if any, is replaced immediately.
-     *
-     * @return the plaintext code; it is never stored in plaintext
-     */
+    /** Creates a new pickup code and invalidates the old one. */
     public String generatePickupCode(long reservationId, User actor) {
-        Objects.requireNonNull(actor, "actor");
         requireActive(actor);
         Instant now = clock.instant();
 
@@ -399,22 +359,20 @@ public class ReservationService {
     }
 
     /**
-     * Verifies a pickup code and completes the exchange.
+     * Checks a pickup code and records the handover.
      *
-     * <p>Wrong codes increment the attempt counter in a committed transaction
-     * so repeated guessing cannot be used to reset the counter. After
-     * {@link #MAX_PICKUP_ATTEMPTS} failures the recipient must generate a new
-     * code.</p>
+     * A wrong code is saved immediately, so closing the page does not reset
+     * the attempt counter. After five wrong tries the recipient needs a new code.
      */
-    public ExchangeHistory fulfilReservation(long reservationId,
-            String pickupCode, String notes, User actor) {
+    public ExchangeHistory fulfilReservation(long reservationId, String pickupCode,
+            String notes, User actor) {
 
-        Objects.requireNonNull(actor, "actor");
         requireActive(actor);
         if (pickupCode == null || pickupCode.isBlank()) {
             throw new PickupCodeException("Enter the pickup code.");
         }
-        String normalizedNotes = normalizeNotes(notes);
+
+        String cleanNotes = normalizeNotes(notes);
         Instant now = clock.instant();
 
         FulfilOutcome outcome = transactions.inTransaction(connection -> {
@@ -456,6 +414,7 @@ public class ReservationService {
                 throw new PickupCodeException(
                         "Too many incorrect attempts. Ask the recipient to generate a new code.");
             }
+
             if (!PickupCodes.matches(pickupCode, reservation.pickupCodeHash())) {
                 reservationDao.incrementPickupAttempts(connection, reservationId);
                 int remaining = MAX_PICKUP_ATTEMPTS
@@ -478,15 +437,17 @@ public class ReservationService {
                         "The linked claim could not be fulfilled.");
             }
 
-            // The item is now claimed, so no remaining claim can be fulfilled.
             claimDao.expirePendingForItem(connection, item.id(), now);
             reservationDao.updateItemStatus(connection, item.id(), "claimed");
 
             ExchangeHistory exchange = exchangeHistoryDao.insert(connection,
                     item.id(), reservationId, item.ownerId(),
-                    reservation.userId(), "pickup", true, normalizedNotes, now);
+                    reservation.userId(), "pickup", true, cleanNotes, now);
+
             notify(connection, reservation.userId(), item.id(), reservation.id(),
-                    "pickup_completed", "Pickup completed", "Your exchange for " + item.title() + " is complete.", now);
+                    "pickup_completed", "Pickup completed",
+                    "Your exchange for " + item.title() + " is complete.", now);
+
             return FulfilOutcome.success(exchange);
         });
 
@@ -496,21 +457,19 @@ public class ReservationService {
         return outcome.exchange();
     }
 
-    /**
-     * Expires due reservations. The scheduled worker and the lazy claim path
-     * both use the same locked transaction logic.
-     */
+    /** Called by the background worker and by the lazy claim check. */
     public int expireDueReservations() {
         Instant now = clock.instant();
         List<Long> due = reservationDao.findDueActiveIds(now, 200);
         int expired = 0;
+
         for (Long reservationId : due) {
             try {
                 if (expireOne(reservationId, now)) {
                     expired++;
                 }
             } catch (RuntimeException exception) {
-                // Continue with the remaining due rows; the next sweep retries.
+                // Skip this row; the next sweep will try again.
             }
         }
         return expired;
@@ -518,20 +477,22 @@ public class ReservationService {
 
     private boolean expireOne(long reservationId, Instant now) {
         return transactions.inTransaction(connection -> {
-            Reservation snapshot = reservationDao.findById(reservationId)
-                    .orElse(null);
+            Reservation snapshot = reservationDao.findById(reservationId).orElse(null);
             if (snapshot == null) {
                 return false;
             }
+
             LockedItem item = lockItem(connection, snapshot.itemId());
             Reservation reservation = reservationDao
                     .findByIdForUpdate(connection, reservationId)
                     .orElse(null);
+
             if (reservation == null
                     || reservation.status() != ReservationStatus.ACTIVE
                     || !isDue(reservation, now)) {
                 return false;
             }
+
             return releaseReservation(connection, item, reservation, true, now);
         });
     }
@@ -543,6 +504,7 @@ public class ReservationService {
         int changed = expired
                 ? reservationDao.markExpired(connection, reservation.id(), now)
                 : reservationDao.markCancelled(connection, reservation.id(), now);
+
         if (changed == 0) {
             return false;
         }
@@ -553,8 +515,8 @@ public class ReservationService {
     }
 
     /**
-     * Promotes the oldest eligible pending claim. Must be called while holding
-     * the item row lock.
+     * Gives the item to the oldest waiting user.
+     * Must be called while the item row is locked.
      */
     private void promoteNext(Connection connection, LockedItem item, Instant now)
             throws SQLException {
@@ -567,6 +529,8 @@ public class ReservationService {
             }
 
             Claim claim = next.get();
+
+            // Skip the owner and inactive accounts.
             if (claim.claimantId() == item.ownerId()
                     || !claimDao.isClaimantActive(connection, claim.claimantId())) {
                 claimDao.expire(connection, claim.id(), null, now);
@@ -577,17 +541,13 @@ public class ReservationService {
                 continue;
             }
 
-            try {
-                IssuedReservation issued = insertReservation(connection, item.id(), claim.claimantId(),
-                        claim.id(), now);
-                notify(connection, claim.claimantId(), item.id(), issued.reservation().id(),
-                        "waitlist_promoted", "Reservation ready",
-                        "You have been promoted for " + item.title() + ".", now);
-            } catch (ReservationConflictException exception) {
-                // The transaction rolls back, leaving the claim pending and the
-                // item reserved by the winning transaction.
-                throw exception;
-            }
+            IssuedReservation issued = insertReservation(connection, item.id(),
+                    claim.claimantId(), claim.id(), now);
+
+            notify(connection, claim.claimantId(), item.id(), issued.reservation().id(),
+                    "waitlist_promoted", "Reservation ready",
+                    "You have been promoted for " + item.title() + ".", now);
+
             reservationDao.updateItemStatus(connection, item.id(), "reserved");
             return;
         }
@@ -598,9 +558,9 @@ public class ReservationService {
 
     private Claim insertPendingClaim(Connection connection, long itemId,
             long claimantId, String message, Instant now) throws SQLException {
+
         try {
-            return claimDao.insertPending(connection, itemId, claimantId,
-                    message, now);
+            return claimDao.insertPending(connection, itemId, claimantId, message, now);
         } catch (SQLException exception) {
             if ("23505".equals(exception.getSQLState())) {
                 throw new ClaimConflictException(
@@ -613,15 +573,15 @@ public class ReservationService {
     private void notify(Connection connection, long userId, long itemId,
             Long reservationId, String type, String title, String body, Instant now)
             throws SQLException {
+
         if (notificationDao != null) {
             notificationDao.insert(connection, userId, itemId, reservationId,
                     type, title, body, now);
         }
     }
 
-    private IssuedReservation insertReservation(Connection connection,
-            long itemId, long userId, Long claimId, Instant now)
-            throws SQLException {
+    private IssuedReservation insertReservation(Connection connection, long itemId,
+            long userId, Long claimId, Instant now) throws SQLException {
 
         Reservation created;
         try {
@@ -638,6 +598,7 @@ public class ReservationService {
         String pickupCode = issuePickupCode(connection, created, now);
         Reservation refreshed = reservationDao.findById(connection, created.id())
                 .orElse(created);
+
         return new IssuedReservation(refreshed, pickupCode);
     }
 
@@ -648,6 +609,7 @@ public class ReservationService {
         if (codeExpiry.isAfter(reservation.expiresAt())) {
             codeExpiry = reservation.expiresAt();
         }
+
         String pickupCode = PickupCodes.generate();
         if (reservationDao.setPickupCode(connection, reservation.id(),
                 PickupCodes.hash(pickupCode), codeExpiry, now) == 0) {
@@ -660,16 +622,18 @@ public class ReservationService {
     private LockedItem lockItem(Connection connection, long itemId)
             throws SQLException {
         return reservationDao.findItemForUpdate(connection, itemId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Resource not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Resource not found."));
     }
 
     private static boolean isDue(Reservation reservation, Instant now) {
         return !reservation.expiresAt().isAfter(now);
     }
 
-    private static void ensureReservable(LockedItem item, User requester,
-            Instant now) {
+    /**
+     * Two simple rules: the item must still be usable, and nobody can reserve
+     * their own item.
+     */
+    private static void ensureReservable(LockedItem item, User requester) {
         if ("withdrawn".equals(item.status()) || "claimed".equals(item.status())) {
             throw new ReservationNotAllowedException(
                     "This resource is not available for reservation.");
@@ -678,18 +642,13 @@ public class ReservationService {
             throw new ReservationNotAllowedException(
                     "You cannot reserve your own resource.");
         }
-        if (item.availableFrom() != null && item.availableFrom().isAfter(now)) {
-            throw new ReservationNotAllowedException(
-                    "This resource is not available yet.");
-        }
     }
 
     private void ensureCanManage(Resource resource, User user) {
-        if (canManage(resource, user)) {
-            return;
+        if (!canManage(resource, user)) {
+            throw new AuthorizationException(
+                    "You are not authorized to manage this waiting list.");
         }
-        throw new AuthorizationException(
-                "You are not authorized to manage this waiting list.");
     }
 
     private static boolean canManage(Resource resource, User user) {
@@ -717,36 +676,31 @@ public class ReservationService {
     }
 
     private static String normalizeMessage(String message) {
-        if (message == null) {
-            return null;
-        }
-        String trimmed = message.trim();
-        if (trimmed.isEmpty()) {
-            return null;
-        }
-        if (trimmed.length() > MAX_MESSAGE_LENGTH) {
-            Map<String, String> errors = new LinkedHashMap<>();
-            errors.put("message", "Message must not exceed "
-                    + MAX_MESSAGE_LENGTH + " characters.");
-            throw new ValidationException(errors);
-        }
-        return trimmed;
+        return normalizeText(message, "message", "Message", MAX_MESSAGE_LENGTH);
     }
 
     private static String normalizeNotes(String notes) {
-        if (notes == null) {
+        return normalizeText(notes, "notes", "Notes", MAX_NOTES_LENGTH);
+    }
+
+    private static String normalizeText(String value, String field,
+            String label, int maxLength) {
+
+        if (value == null) {
             return null;
         }
-        String trimmed = notes.trim();
+
+        String trimmed = value.trim();
         if (trimmed.isEmpty()) {
             return null;
         }
-        if (trimmed.length() > MAX_NOTES_LENGTH) {
+
+        if (trimmed.length() > maxLength) {
             Map<String, String> errors = new LinkedHashMap<>();
-            errors.put("notes", "Notes must not exceed "
-                    + MAX_NOTES_LENGTH + " characters.");
+            errors.put(field, label + " must not exceed " + maxLength + " characters.");
             throw new ValidationException(errors);
         }
+
         return trimmed;
     }
 

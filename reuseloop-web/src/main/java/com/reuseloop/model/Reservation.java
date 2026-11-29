@@ -1,13 +1,10 @@
 package com.reuseloop.model;
 
 import java.time.Instant;
-import java.util.Objects;
 
 /**
- * An active or historical hold on a resource.
- *
- * <p>{@code itemTitle}, {@code ownerId} and {@code claimantName} are read-side
- * enrichments populated by joined queries.</p>
+ * A hold on a resource, active or historical.
+ * The title, owner and claimant name come from joined tables.
  */
 public record Reservation(
         long id,
@@ -27,8 +24,6 @@ public record Reservation(
         Instant pickupConfirmedAt) {
 
     public Reservation {
-        Objects.requireNonNull(status, "status");
-        Objects.requireNonNull(expiresAt, "expiresAt");
     }
 
     // Explicit getters keep JSP/EL access straightforward.

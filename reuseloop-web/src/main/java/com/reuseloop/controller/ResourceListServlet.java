@@ -33,7 +33,7 @@ public class ResourceListServlet extends HttpServlet {
     private static final int MAX_LIMIT = 100;
     private static final int MAX_PAGE = 100_000;
 
-    private transient volatile ResourceService resourceService;
+    private transient ResourceService resourceService;
 
     public ResourceListServlet() {
     }
@@ -167,17 +167,10 @@ public class ResourceListServlet extends HttpServlet {
         return value == null ? null : value.trim();
     }
 
-    private ResourceService resourceService() {
-        ResourceService current = resourceService;
-        if (current == null) {
-            synchronized (this) {
-                current = resourceService;
-                if (current == null) {
-                    current = ResourceService.createDefault();
-                    resourceService = current;
-                }
-            }
+    private synchronized ResourceService resourceService() {
+        if (resourceService == null) {
+            resourceService = ResourceService.createDefault();
         }
-        return current;
+        return resourceService;
     }
 }

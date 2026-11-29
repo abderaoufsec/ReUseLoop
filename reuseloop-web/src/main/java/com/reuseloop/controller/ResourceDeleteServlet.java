@@ -27,7 +27,7 @@ public class ResourceDeleteServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
 
-    private transient volatile ResourceService resourceService;
+    private transient ResourceService resourceService;
 
     public ResourceDeleteServlet() {
     }
@@ -113,17 +113,10 @@ public class ResourceDeleteServlet extends HttpServlet {
         return contextPath == null || contextPath.isEmpty() ? "" : contextPath;
     }
 
-    private ResourceService resourceService() {
-        ResourceService current = resourceService;
-        if (current == null) {
-            synchronized (this) {
-                current = resourceService;
-                if (current == null) {
-                    current = ResourceService.createDefault();
-                    resourceService = current;
-                }
-            }
+    private synchronized ResourceService resourceService() {
+        if (resourceService == null) {
+            resourceService = ResourceService.createDefault();
         }
-        return current;
+        return resourceService;
     }
 }

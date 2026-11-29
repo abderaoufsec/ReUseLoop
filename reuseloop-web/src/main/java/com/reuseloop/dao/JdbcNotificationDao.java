@@ -1,34 +1,140 @@
 package com.reuseloop.dao;
 
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+
 import javax.sql.DataSource;
+
 import com.reuseloop.model.Notification;
 
-/** JDBC implementation of notification storage. */
-public final class JdbcNotificationDao implements NotificationDao {
-    private static final String COLUMNS = "id, user_id, item_id, reservation_id, type, title, body, read_at, created_at";
+/**
+ * JDBC version of {@link NotificationDao}.
+ */
+public class JdbcNotificationDao implements NotificationDao {
+
+    private static final String COLUMNS =
+            "id, user_id, item_id, reservation_id, type, title, body, read_at, created_at";
+
     private final DataSource dataSource;
-    public JdbcNotificationDao(DataSource dataSource) { this.dataSource = Objects.requireNonNull(dataSource); }
-    @Override public Notification insert(Connection c, long userId, Long itemId, Long reservationId,
-            String type, String title, String body, Instant createdAt) throws SQLException {
-        String sql = "INSERT INTO notifications (user_id,item_id,reservation_id,type,title,body,created_at) VALUES (?,?,?,?,?,?,?) RETURNING " + COLUMNS;
-        try (PreparedStatement s = c.prepareStatement(sql)) {
-            s.setLong(1,userId); if (itemId == null) s.setNull(2,Types.BIGINT); else s.setLong(2,itemId);
-            if (reservationId == null) s.setNull(3,Types.BIGINT); else s.setLong(3,reservationId);
-            s.setString(4,type); s.setString(5,title); s.setString(6,body); s.setTimestamp(7,Timestamp.from(createdAt));
-            try (ResultSet r=s.executeQuery()) { if (!r.next()) throw new SQLException("Notification insert returned no row"); return map(r); }
+
+    public JdbcNotificationDao(DataSource dataSource) {
+        this.dataSource = dataSource;
+    }
+
+    @Override
+    public Notification insert(Connection connection, long userId, Long itemId,
+            Long reservationId, String type, String title, String body,
+            Instant createdAt) throws SQLException {
+
+        String sql = "INSERT INTO notifications "
+                + "(user_id, item_id, reservation_id, type, title, body, created_at) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING " + COLUMNS;
+
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, userId);
+            setNullableLong(statement, 2, itemId);
+            setNullableLong(statement, 3, reservationId);
+            statement.setString(4, type);
+            statement.setString(5, title);
+            statement.setString(6, body);
+            statement.setTimestamp(7, Timestamp.from(createdAt));
+
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) {
+                    throw new SQLException("Notification insert returned no row");
+                }
+                return mapRow(result);
+            }
         }
     }
-    @Override public List<Notification> findByUser(long userId, int limit) {
-        String sql="SELECT "+COLUMNS+" FROM notifications WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT ?";
-        try (Connection c=dataSource.getConnection(); PreparedStatement s=c.prepareStatement(sql)) {
-            s.setLong(1,userId); s.setInt(2,limit); try(ResultSet r=s.executeQuery()){ List<Notification> all=new ArrayList<>(); while(r.next())all.add(map(r)); return all; }
-        } catch(SQLException e){ throw new DataAccessException("Could not load notifications",e); }
+
+    @Override
+    public List<Notification> findByUser(long userId, int limit) {
+        String sql = "SELECT " + COLUMNS + " FROM notifications "
+                + "WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?";
+
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setLong(1, userId);
+            statement.setInt(2, limit);
+
+            try (ResultSet result = statement.executeQuery()) {
+                List<Notification> notifications = new ArrayList<>();
+                while (result.next()) {
+                    notifications.add(mapRow(result));
+                }
+                return notifications;
+            }
+        } catch (SQLException exception) {
+            throw new DataAccessException("Could not load notifications", exception);
+        }
     }
-    @Override public long countUnread(long userId) { try(Connection c=dataSource.getConnection(); PreparedStatement s=c.prepareStatement("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL")){s.setLong(1,userId);try(ResultSet r=s.executeQuery()){return r.next()?r.getLong(1):0;}}catch(SQLException e){throw new DataAccessException("Could not count notifications",e);} }
-    @Override public boolean markRead(long id,long userId,Instant at){try(Connection c=dataSource.getConnection();PreparedStatement s=c.prepareStatement("UPDATE notifications SET read_at=? WHERE id=? AND user_id=? AND read_at IS NULL")){s.setTimestamp(1,Timestamp.from(at));s.setLong(2,id);s.setLong(3,userId);return s.executeUpdate()==1;}catch(SQLException e){throw new DataAccessException("Could not update notification",e);}}
-    private static Notification map(ResultSet r)throws SQLException{return new Notification(r.getLong("id"),r.getLong("user_id"),(Long)r.getObject("item_id"),(Long)r.getObject("reservation_id"),r.getString("type"),r.getString("title"),r.getString("body"),instant(r.getTimestamp("read_at")),instant(r.getTimestamp("created_at")));}
-    private static Instant instant(Timestamp t){return t==null?null:t.toInstant();}
+
+    @Override
+    public long countUnread(long userId) {
+        String sql = "SELECT COUNT(*) FROM notifications "
+                + "WHERE user_id = ? AND read_at IS NULL";
+
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setLong(1, userId);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? result.getLong(1) : 0;
+            }
+        } catch (SQLException exception) {
+            throw new DataAccessException("Could not count notifications", exception);
+        }
+    }
+
+    @Override
+    public boolean markRead(long notificationId, long userId, Instant readAt) {
+        String sql = "UPDATE notifications SET read_at = ? "
+                + "WHERE id = ? AND user_id = ? AND read_at IS NULL";
+
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setTimestamp(1, Timestamp.from(readAt));
+            statement.setLong(2, notificationId);
+            statement.setLong(3, userId);
+            return statement.executeUpdate() == 1;
+        } catch (SQLException exception) {
+            throw new DataAccessException("Could not update notification", exception);
+        }
+    }
+
+    private static void setNullableLong(PreparedStatement statement, int index,
+            Long value) throws SQLException {
+        if (value == null) {
+            statement.setNull(index, Types.BIGINT);
+        } else {
+            statement.setLong(index, value);
+        }
+    }
+
+    private static Notification mapRow(ResultSet result) throws SQLException {
+        return new Notification(
+                result.getLong("id"),
+                result.getLong("user_id"),
+                (Long) result.getObject("item_id"),
+                (Long) result.getObject("reservation_id"),
+                result.getString("type"),
+                result.getString("title"),
+                result.getString("body"),
+                toInstant(result.getTimestamp("read_at")),
+                toInstant(result.getTimestamp("created_at")));
+    }
+
+    private static Instant toInstant(Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toInstant();
+    }
 }

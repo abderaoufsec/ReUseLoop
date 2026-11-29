@@ -28,8 +28,8 @@ public class ResourceDetailServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
     private static final String DETAIL_VIEW = "/WEB-INF/views/resources/detail.jsp";
 
-    private transient volatile ResourceService resourceService;
-    private transient volatile ReservationService reservationService;
+    private transient ResourceService resourceService;
+    private transient ReservationService reservationService;
 
     public ResourceDetailServlet() {
     }
@@ -106,31 +106,17 @@ public class ResourceDetailServlet extends HttpServlet {
         }
     }
 
-    private ResourceService resourceService() {
-        ResourceService current = resourceService;
-        if (current == null) {
-            synchronized (this) {
-                current = resourceService;
-                if (current == null) {
-                    current = ResourceService.createDefault();
-                    resourceService = current;
-                }
-            }
+    private synchronized ResourceService resourceService() {
+        if (resourceService == null) {
+            resourceService = ResourceService.createDefault();
         }
-        return current;
+        return resourceService;
     }
 
-    private ReservationService reservationService() {
-        ReservationService current = reservationService;
-        if (current == null) {
-            synchronized (this) {
-                current = reservationService;
-                if (current == null) {
-                    current = ReservationService.createDefault();
-                    reservationService = current;
-                }
-            }
+    private synchronized ReservationService reservationService() {
+        if (reservationService == null) {
+            reservationService = ReservationService.createDefault();
         }
-        return current;
+        return reservationService;
     }
 }

@@ -28,7 +28,7 @@ public class ImageServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
 
-    private transient volatile ImageStore imageStore;
+    private transient ImageStore imageStore;
 
     @Override
     protected void doGet(HttpServletRequest request,
@@ -78,18 +78,11 @@ public class ImageServlet extends HttpServlet {
         return null;
     }
 
-    private ImageStore imageStore() {
-        ImageStore current = imageStore;
-        if (current == null) {
-            synchronized (this) {
-                current = imageStore;
-                if (current == null) {
-                    current = new ImageStore(resolveBaseDir());
-                    imageStore = current;
-                }
-            }
+    private synchronized ImageStore imageStore() {
+        if (imageStore == null) {
+            imageStore = new ImageStore(resolveBaseDir());
         }
-        return current;
+        return imageStore;
     }
 
     private Path resolveBaseDir() {

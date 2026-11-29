@@ -15,6 +15,7 @@ import com.reuseloop.model.Resource;
 import com.reuseloop.model.User;
 import com.reuseloop.service.ResourceService;
 import com.reuseloop.util.AuthSession;
+import com.reuseloop.util.CsrfToken;
 
 /**
  * Lists resources belonging to the authenticated staff member's department.
@@ -30,7 +31,7 @@ public class StaffResourceServlet extends HttpServlet {
     private static final int MAX_LIMIT = 100;
     private static final int MAX_PAGE = 100_000;
 
-    private transient volatile ResourceService resourceService;
+    private transient ResourceService resourceService;
 
     public StaffResourceServlet() {
     }
@@ -83,7 +84,7 @@ public class StaffResourceServlet extends HttpServlet {
         request.setAttribute("department", department == null ? "" : department);
         request.setAttribute("isAdmin", user.isAdmin());
         request.setAttribute("csrfToken",
-                com.reuseloop.util.CsrfToken.getOrCreate(request.getSession(true)));
+                CsrfToken.getOrCreate(request.getSession(true)));
 
         request.getRequestDispatcher(LIST_VIEW).forward(request, response);
     }
@@ -123,17 +124,10 @@ public class StaffResourceServlet extends HttpServlet {
         }
     }
 
-    private ResourceService resourceService() {
-        ResourceService current = resourceService;
-        if (current == null) {
-            synchronized (this) {
-                current = resourceService;
-                if (current == null) {
-                    current = ResourceService.createDefault();
-                    resourceService = current;
-                }
-            }
+    private synchronized ResourceService resourceService() {
+        if (resourceService == null) {
+            resourceService = ResourceService.createDefault();
         }
-        return current;
+        return resourceService;
     }
 }

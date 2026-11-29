@@ -17,7 +17,7 @@ import com.reuseloop.service.AdminService;
 public class AdminDashboardServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
-    private transient volatile AdminService adminService;
+    private transient AdminService adminService;
 
     @Override
     protected void doGet(HttpServletRequest request,

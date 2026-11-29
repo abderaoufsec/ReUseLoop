@@ -9,11 +9,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
 /**
- * Per-session synchronizer token used to protect state-changing form posts.
- *
- * <p>The token is 256 bits from {@link SecureRandom}, stored in the session
- * and compared in constant time. Login rotates the session, so the token is
- * regenerated after authentication.</p>
+ * CSRF protection: every form that changes data must send the random token
+ * stored in the user's session. A different site cannot read that token.
  */
 public final class CsrfToken {
 

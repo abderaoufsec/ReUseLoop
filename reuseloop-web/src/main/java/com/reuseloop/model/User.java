@@ -1,13 +1,10 @@
 package com.reuseloop.model;
 
 import java.time.Instant;
-import java.util.Objects;
 
 /**
- * Safe, password-free representation of a registered user.
- *
- * <p>Only this object is placed in the HTTP session. Password hashes never
- * leave the DAO/service boundary.</p>
+ * The logged-in user. This object is stored in the session and contains no
+ * password hash.
  */
 public record User(
         long id,
@@ -19,10 +16,6 @@ public record User(
         Instant createdAt) {
 
     public User {
-        Objects.requireNonNull(email, "email");
-        Objects.requireNonNull(fullName, "fullName");
-        Objects.requireNonNull(role, "role");
-        Objects.requireNonNull(status, "status");
     }
 
     // Explicit getters keep JSP/EL access straightforward while preserving

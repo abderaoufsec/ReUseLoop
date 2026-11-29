@@ -1,6 +1,7 @@
 package com.reuseloop.controller;
 
 import java.io.IOException;
+import java.util.List;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -28,7 +29,7 @@ public class ResourceMineServlet extends HttpServlet {
     private static final int MAX_LIMIT = 100;
     private static final int MAX_PAGE = 100_000;
 
-    private transient volatile ResourceService resourceService;
+    private transient ResourceService resourceService;
 
     public ResourceMineServlet() {
     }
@@ -65,9 +66,9 @@ public class ResourceMineServlet extends HttpServlet {
                 CsrfToken.getOrCreate(request.getSession(true)));
         request.setAttribute("q", "");
         request.setAttribute("conditions",
-                java.util.List.of("new", "like_new", "good", "fair", "poor"));
+                List.of("new", "like_new", "good", "fair", "poor"));
         request.setAttribute("statuses",
-                java.util.List.of("available", "reserved", "claimed", "withdrawn"));
+                List.of("available", "reserved", "claimed", "withdrawn"));
 
         request.getRequestDispatcher(LIST_VIEW).forward(request, response);
     }
@@ -99,17 +100,10 @@ public class ResourceMineServlet extends HttpServlet {
         }
     }
 
-    private ResourceService resourceService() {
-        ResourceService current = resourceService;
-        if (current == null) {
-            synchronized (this) {
-                current = resourceService;
-                if (current == null) {
-                    current = ResourceService.createDefault();
-                    resourceService = current;
-                }
-            }
+    private synchronized ResourceService resourceService() {
+        if (resourceService == null) {
+            resourceService = ResourceService.createDefault();
         }
-        return current;
+        return resourceService;
     }
 }

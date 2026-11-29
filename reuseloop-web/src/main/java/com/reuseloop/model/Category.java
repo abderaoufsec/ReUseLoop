@@ -1,6 +1,5 @@
 package com.reuseloop.model;
 
-import java.util.Objects;
 
 /**
  * A controlled category used to classify resources.
@@ -8,8 +7,6 @@ import java.util.Objects;
 public record Category(long id, String name, String slug) {
 
     public Category {
-        Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(slug, "slug");
     }
 
     // Explicit getters keep JSP/EL access straightforward; Jakarta EL does not

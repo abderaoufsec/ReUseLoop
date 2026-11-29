@@ -22,7 +22,7 @@ public class MyClaimsServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
     private static final String VIEW = "/WEB-INF/views/claims/mine.jsp";
 
-    private transient volatile ReservationService reservationService;
+    private transient ReservationService reservationService;
 
     public MyClaimsServlet() {
     }
@@ -45,17 +45,10 @@ public class MyClaimsServlet extends HttpServlet {
         request.getRequestDispatcher(VIEW).forward(request, response);
     }
 
-    private ReservationService reservationService() {
-        ReservationService current = reservationService;
-        if (current == null) {
-            synchronized (this) {
-                current = reservationService;
-                if (current == null) {
-                    current = ReservationService.createDefault();
-                    reservationService = current;
-                }
-            }
+    private synchronized ReservationService reservationService() {
+        if (reservationService == null) {
+            reservationService = ReservationService.createDefault();
         }
-        return current;
+        return reservationService;
     }
 }

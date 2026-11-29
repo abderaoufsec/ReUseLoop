@@ -4,6 +4,11 @@ Campus resource exchange and reuse platform for the Distributed Applications
 module. Students and university departments will publish, discover, request,
 reserve and exchange reusable resources.
 
+> **Presenting this project?** Read
+> [`docs/PROJECT_EXPLAINED.md`](docs/PROJECT_EXPLAINED.md). It explains the whole
+> application in plain language, with request flows, feature walkthroughs, a
+> demo script and likely teacher questions.
+
 This repository currently contains the working MVC prototype, the PostgreSQL
 schema/connection layer, Milestone 2 authentication and authorization,
 Milestone 3 resource management, the Milestone 4 reservation and FIFO

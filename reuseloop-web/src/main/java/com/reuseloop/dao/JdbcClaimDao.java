@@ -5,10 +5,10 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 
 import javax.sql.DataSource;
@@ -17,9 +17,9 @@ import com.reuseloop.model.Claim;
 import com.reuseloop.model.ClaimStatus;
 
 /**
- * JDBC implementation of {@link ClaimDao}. All SQL uses bound parameters.
+ * Reads and updates waiting-list claims.
  */
-public final class JdbcClaimDao implements ClaimDao {
+public class JdbcClaimDao implements ClaimDao {
 
     private static final String COLUMNS =
             "cl.id, cl.item_id, cl.claimant_id, cl.status, cl.message, "
@@ -34,7 +34,7 @@ public final class JdbcClaimDao implements ClaimDao {
     private final DataSource dataSource;
 
     public JdbcClaimDao(DataSource dataSource) {
-        this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
+        this.dataSource = dataSource;
     }
 
     @Override
@@ -196,7 +196,7 @@ public final class JdbcClaimDao implements ClaimDao {
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setTimestamp(1, Timestamp.from(decidedAt));
             if (decidedById == null) {
-                statement.setNull(2, java.sql.Types.BIGINT);
+                statement.setNull(2, Types.BIGINT);
             } else {
                 statement.setLong(2, decidedById);
             }
@@ -282,7 +282,7 @@ public final class JdbcClaimDao implements ClaimDao {
             statement.setString(1, status.databaseValue());
             statement.setTimestamp(2, Timestamp.from(decidedAt));
             if (decidedById == null) {
-                statement.setNull(3, java.sql.Types.BIGINT);
+                statement.setNull(3, Types.BIGINT);
             } else {
                 statement.setLong(3, decidedById);
             }

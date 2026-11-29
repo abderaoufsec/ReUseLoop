@@ -6,9 +6,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.Objects;
-import java.util.Optional;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import javax.sql.DataSource;
 
@@ -18,13 +18,9 @@ import com.reuseloop.model.UserCredentials;
 import com.reuseloop.model.UserStatus;
 
 /**
- * JDBC implementation of {@link UserDao}.
- *
- * <p>All statements use bound parameters, which prevents SQL injection. Each
- * operation uses a short-lived connection from the application
- * {@link DataSource}.</p>
+ * Reads and writes the users table.
  */
-public final class JdbcUserDao implements UserDao {
+public class JdbcUserDao implements UserDao {
 
     private static final String USER_COLUMNS =
             "id, email, full_name, role, status, department, created_at";
@@ -32,16 +28,13 @@ public final class JdbcUserDao implements UserDao {
     private final DataSource dataSource;
 
     public JdbcUserDao(DataSource dataSource) {
-        this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
+        this.dataSource = dataSource;
     }
 
     @Override
     public Optional<UserCredentials> findCredentialsByEmail(String email) {
-        String sql = """
-                SELECT %s, password_hash
-                FROM users
-                WHERE email = ?
-                """.formatted(USER_COLUMNS);
+        String sql = "SELECT " + USER_COLUMNS + ", password_hash "
+                + "FROM users WHERE email = ?";
 
         try (Connection connection = dataSource.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -84,14 +77,11 @@ public final class JdbcUserDao implements UserDao {
     }
 
     @Override
-    public User insert(
-            String email, String passwordHash, String fullName, Role role) {
+    public User insert(String email, String passwordHash, String fullName,
+            Role role) {
 
-        String sql = """
-                INSERT INTO users (email, password_hash, full_name, role)
-                VALUES (?, ?, ?, ?)
-                RETURNING %s
-                """.formatted(USER_COLUMNS);
+        String sql = "INSERT INTO users (email, password_hash, full_name, role) "
+                + "VALUES (?, ?, ?, ?) RETURNING " + USER_COLUMNS;
 
         try (Connection connection = dataSource.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -103,8 +93,7 @@ public final class JdbcUserDao implements UserDao {
 
             try (ResultSet result = statement.executeQuery()) {
                 if (!result.next()) {
-                    throw new DataAccessException(
-                            "User insert returned no row", null);
+                    throw new DataAccessException("User insert returned no row", null);
                 }
                 return mapUser(result);
             }
@@ -112,35 +101,97 @@ public final class JdbcUserDao implements UserDao {
             if (isDuplicateEmail(exception)) {
                 throw new DuplicateEmailException(exception);
             }
-            throw new DataAccessException("Could not create the user account",
-                    exception);
+            throw new DataAccessException(
+                    "Could not create the user account", exception);
         }
     }
 
     @Override
     public List<User> findPage(String query, int offset, int limit) {
-        String where = query == null || query.isBlank() ? "" : " WHERE full_name ILIKE ? OR email ILIKE ?";
-        String sql = "SELECT " + USER_COLUMNS + " FROM users" + where + " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?";
-        try (Connection c = dataSource.getConnection(); PreparedStatement s = c.prepareStatement(sql)) {
-            int p = 1; if (!where.isEmpty()) { String term = "%" + query.trim().replace("%", "\\%").replace("_", "\\_") + "%"; s.setString(p++, term); s.setString(p++, term); }
-            s.setInt(p++, limit); s.setInt(p, offset);
-            try (ResultSet r = s.executeQuery()) { java.util.List<User> users = new java.util.ArrayList<>(); while (r.next()) users.add(mapUser(r)); return users; }
-        } catch (SQLException e) { throw new DataAccessException("Could not load user accounts", e); }
+        boolean searching = query != null && !query.isBlank();
+        String where = searching
+                ? " WHERE full_name ILIKE ? OR email ILIKE ?"
+                : "";
+        String sql = "SELECT " + USER_COLUMNS + " FROM users" + where
+                + " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?";
+
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            int index = 1;
+            if (searching) {
+                String term = likeTerm(query);
+                statement.setString(index++, term);
+                statement.setString(index++, term);
+            }
+            statement.setInt(index++, limit);
+            statement.setInt(index, offset);
+
+            try (ResultSet result = statement.executeQuery()) {
+                List<User> users = new ArrayList<>();
+                while (result.next()) {
+                    users.add(mapUser(result));
+                }
+                return users;
+            }
+        } catch (SQLException exception) {
+            throw new DataAccessException("Could not load user accounts", exception);
+        }
     }
 
-    @Override public long count(String query) {
-        String where = query == null || query.isBlank() ? "" : " WHERE full_name ILIKE ? OR email ILIKE ?";
-        try (Connection c = dataSource.getConnection(); PreparedStatement s = c.prepareStatement("SELECT COUNT(*) FROM users" + where)) {
-            if (!where.isEmpty()) { String term = "%" + query.trim().replace("%", "\\%").replace("_", "\\_") + "%"; s.setString(1, term); s.setString(2, term); }
-            try (ResultSet r = s.executeQuery()) { return r.next() ? r.getLong(1) : 0; }
-        } catch (SQLException e) { throw new DataAccessException("Could not count user accounts", e); }
+    @Override
+    public long count(String query) {
+        boolean searching = query != null && !query.isBlank();
+        String where = searching
+                ? " WHERE full_name ILIKE ? OR email ILIKE ?"
+                : "";
+        String sql = "SELECT COUNT(*) FROM users" + where;
+
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            if (searching) {
+                String term = likeTerm(query);
+                statement.setString(1, term);
+                statement.setString(2, term);
+            }
+
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? result.getLong(1) : 0;
+            }
+        } catch (SQLException exception) {
+            throw new DataAccessException("Could not count user accounts", exception);
+        }
     }
 
-    @Override public boolean updateRole(long id, Role role) { return update(id, "role", role.getDatabaseValue()); }
-    @Override public boolean updateStatus(long id, UserStatus status) { return update(id, "status", status.getDatabaseValue()); }
+    @Override
+    public boolean updateRole(long id, Role role) {
+        return update(id, "role", role.getDatabaseValue());
+    }
+
+    @Override
+    public boolean updateStatus(long id, UserStatus status) {
+        return update(id, "status", status.getDatabaseValue());
+    }
+
     private boolean update(long id, String column, String value) {
         String sql = "UPDATE users SET " + column + " = ? WHERE id = ?";
-        try (Connection c=dataSource.getConnection(); PreparedStatement s=c.prepareStatement(sql)) { s.setString(1,value);s.setLong(2,id);return s.executeUpdate()==1; } catch(SQLException e){throw new DataAccessException("Could not update user account",e);}
+
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setString(1, value);
+            statement.setLong(2, id);
+            return statement.executeUpdate() == 1;
+        } catch (SQLException exception) {
+            throw new DataAccessException("Could not update user account", exception);
+        }
+    }
+
+    private static String likeTerm(String query) {
+        return "%" + query.trim()
+                .replace("%", "\\%")
+                .replace("_", "\\_") + "%";
     }
 
     private static boolean isDuplicateEmail(SQLException exception) {

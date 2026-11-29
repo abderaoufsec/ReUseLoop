@@ -8,7 +8,6 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 
 import javax.sql.DataSource;
@@ -16,10 +15,10 @@ import javax.sql.DataSource;
 import com.reuseloop.model.ExchangeHistory;
 
 /**
- * JDBC implementation of {@link ExchangeHistoryDao}. Rows are immutable: the
- * API intentionally exposes insert and read operations only.
+ * Reads and inserts exchange-history rows. Rows are never updated or deleted,
+ * so the history stays as a permanent record.
  */
-public final class JdbcExchangeHistoryDao implements ExchangeHistoryDao {
+public class JdbcExchangeHistoryDao implements ExchangeHistoryDao {
 
     private static final String COLUMNS =
             "e.id, e.item_id, e.reservation_id, e.owner_id, e.recipient_id, "
@@ -37,7 +36,7 @@ public final class JdbcExchangeHistoryDao implements ExchangeHistoryDao {
     private final DataSource dataSource;
 
     public JdbcExchangeHistoryDao(DataSource dataSource) {
-        this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
+        this.dataSource = dataSource;
     }
 
     @Override
