@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -41,6 +42,7 @@ public final class OpenLibraryService {
     private final String userAgent;
     private final ConcurrentMap<String, CacheEntry> cache =
             new ConcurrentHashMap<>();
+    private long lastRequestAtNanos;
 
     public OpenLibraryService() {
         this.client = HttpClient.newBuilder()
@@ -57,7 +59,7 @@ public final class OpenLibraryService {
      * @throws IllegalArgumentException when the ISBN is malformed or invalid
      * @throws ExternalApiException when the remote service cannot be used
      */
-    public Optional<BookMetadata> lookupByIsbn(String rawIsbn) {
+    public synchronized Optional<BookMetadata> lookupByIsbn(String rawIsbn) {
         String isbn = normalizeIsbn(rawIsbn);
         Instant now = Instant.now();
 
@@ -82,6 +84,7 @@ public final class OpenLibraryService {
                 .build();
 
         try {
+            awaitRateLimit();
             HttpResponse<String> response = client.send(
                     request, HttpResponse.BodyHandlers.ofString());
 
@@ -102,6 +105,22 @@ public final class OpenLibraryService {
                     "Open Library could not be reached or returned invalid data.",
                     exception);
         }
+    }
+
+    /**
+     * Open Library's default public limit is one request per second.
+     * Synchronizing the lookup method ensures concurrent users share this
+     * per-application-process limit and do not duplicate the same cache miss.
+     */
+    private void awaitRateLimit() throws InterruptedException {
+        if (lastRequestAtNanos != 0L) {
+            long elapsed = System.nanoTime() - lastRequestAtNanos;
+            long remaining = Duration.ofSeconds(1).toNanos() - elapsed;
+            if (remaining > 0L) {
+                TimeUnit.NANOSECONDS.sleep(remaining);
+            }
+        }
+        lastRequestAtNanos = System.nanoTime();
     }
 
     static String normalizeIsbn(String rawIsbn) {
