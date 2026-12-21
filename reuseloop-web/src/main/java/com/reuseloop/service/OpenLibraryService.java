@@ -100,7 +100,7 @@ public final class OpenLibraryService {
             Thread.currentThread().interrupt();
             throw new ExternalApiException(
                     "The book lookup was interrupted.", exception);
-        } catch (IOException | JsonParseException exception) {
+        } catch (IOException | JsonParseException | IllegalStateException exception) {
             throw new ExternalApiException(
                     "Open Library could not be reached or returned invalid data.",
                     exception);
