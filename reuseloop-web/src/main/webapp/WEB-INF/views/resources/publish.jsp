@@ -229,11 +229,11 @@
             if (metadata.length) {
                 const marker = "Book metadata (Open Library):";
                 const existing = descriptionInput.value
-                    .split(/\\n\\s*\\nBook metadata \\(Open Library\\):/)[0]
+                    .split("Book metadata (Open Library):")[0]
                     .trim();
                 descriptionInput.value = [existing,
                     marker + " " + metadata.join("; ")]
-                    .filter(Boolean).join("\\n\\n");
+                    .filter(Boolean).join("\n\n");
             }
 
             status.textContent = "The title and available metadata were added. Review and edit the form before publishing.";
