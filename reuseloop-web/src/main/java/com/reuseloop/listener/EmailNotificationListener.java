@@ -5,7 +5,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.logging.Level;
 
 import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
@@ -62,7 +61,6 @@ public final class EmailNotificationListener implements ServletContextListener {
             event.getServletContext().log(
                     "Brevo email notification worker was not started. In-app notifications remain available.",
                     exception);
-            event.getServletContext().log(exception.getMessage(), Level.WARNING);
         }
     }
 
