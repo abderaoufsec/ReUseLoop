@@ -100,7 +100,6 @@ public final class BrevoEmailService implements TransactionalEmailSender {
         payload.add("sender", sender);
         payload.add("to", recipients);
         payload.addProperty("subject", safeSubject(message.subject()));
-        payload.addProperty("textContent", textContent(message));
         payload.addProperty("htmlContent", htmlContent(message));
 
         JsonArray tags = new JsonArray();
@@ -123,15 +122,6 @@ public final class BrevoEmailService implements TransactionalEmailSender {
             clean = "Notification";
         }
         return clean.length() > 160 ? clean.substring(0, 160) : clean;
-    }
-
-    private static String textContent(EmailOutboxMessage message) {
-        String name = message.recipientName() == null
-                ? "there" : message.recipientName().trim();
-        return "Hello " + name + ",\n\n"
-                + safeSubject(message.subject()) + "\n\n"
-                + (message.body() == null ? "" : message.body().trim())
-                + "\n\nReUseLoop";
     }
 
     private static String htmlContent(EmailOutboxMessage message) {
