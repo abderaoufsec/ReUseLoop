@@ -30,11 +30,11 @@ public final class EmailOutboxWorker implements Runnable {
     };
 
     private final EmailOutboxDao outboxDao;
-    private final BrevoEmailService emailService;
+    private final TransactionalEmailSender emailService;
     private final Clock clock;
 
     public EmailOutboxWorker(EmailOutboxDao outboxDao,
-            BrevoEmailService emailService, Clock clock) {
+            TransactionalEmailSender emailService, Clock clock) {
         this.outboxDao = outboxDao;
         this.emailService = emailService;
         this.clock = clock;
