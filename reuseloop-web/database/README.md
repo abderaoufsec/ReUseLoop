@@ -114,12 +114,24 @@ $env:PGPASSWORD =
     -v ON_ERROR_STOP=1 `
     -f database/06_pickup_fulfilment.sql
 
+# Milestone 6: transactional email outbox. Apply after migration 06.
+& "C:\\Program Files\\PostgreSQL\\18\\bin\\psql.exe" `
+    -U reuseloop_app -h localhost -p 5432 -d reuseloop `
+    -v ON_ERROR_STOP=1 `
+    -f database/07_email_outbox.sql
+
 Remove-Item Env:PGPASSWORD
 ```
 
 `01_schema.sql` is transactional and intended for a new schema. It creates the
 tables, constraints, indexes and timestamp triggers. `02_seed_categories.sql`
 is safe to re-run.
+
+`07_email_outbox.sql` is an incremental migration. Apply it once after migration
+`06_pickup_fulfilment.sql`. It creates the transactional email queue. Brevo is
+optional: without its environment variables, the in-app notification inbox
+continues to work and the delivery worker remains disabled. Never commit the
+Brevo API key to Git.
 
 ## 4. Verify
 
@@ -157,7 +169,8 @@ its own isolated fixture and removes it afterwards.
 | `claims` | FIFO requests/waiting-list entries for an item |
 | `reservations` | Active and historical holds on an item |
 | `exchange_history` | Immutable completed-exchange audit trail |
-| `notifications` | User-facing event messages |\n| `email_outbox` | Transactional email queue linked to notifications; delivery attempts and retry state |
+| `notifications` | User-facing event messages |
+| `email_outbox` | Transactional email queue linked to notifications; delivery attempts and retry state |\n| `email_outbox` | Transactional email queue linked to notifications; delivery attempts and retry state |
 
 Key consistency rules:
 
