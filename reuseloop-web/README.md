@@ -111,7 +111,8 @@ Full instructions are in [`database/README.md`](database/README.md). Summary:
    REUSELOOP_UPLOAD_DIR=<optional directory for uploaded resource images>
    ```
 
-3. Apply the schema and seed data:
+3. Apply the schema and seed data. For existing installations, also apply
+   migration `database/07_email_outbox.sql` after `06_pickup_fulfilment.sql`:
 
    ```powershell
    $env:PGPASSWORD =
@@ -288,6 +289,36 @@ Pickup-code guarantees:
 Errors use `{ "error": { "code", "message" } }` and standard HTTP status
 codes. State-changing API routes are intentionally deferred until an explicit
 non-browser CSRF/authentication policy is approved.
+
+### Transactional email notifications (Brevo)
+
+ReUseLoop uses the Brevo transactional email API to deliver the same important
+events that appear in the in-app notification inbox, including reservation
+creation, waiting-list joins/promotions, claim rejection and pickup completion.
+
+The `ReservationService` writes the in-app notification and its
+`email_outbox` row using the same PostgreSQL transaction. A separate
+`EmailNotificationListener` starts a worker only when all three Brevo
+environment variables are configured. The worker sends messages after commit,
+leases queue rows so concurrent workers do not send the same row simultaneously,
+and retries transient failures with backoff. Messages are moved to a dead-letter
+state after five failed attempts. This is at-least-once delivery: a process
+failure after Brevo accepts a message but before the database records success
+can result in a duplicate message.
+
+Configure these environment variables for the Tomcat process:
+
+```text
+REUSELOOP_BREVO_API_KEY=<your Brevo API key>
+REUSELOOP_BREVO_SENDER_EMAIL=<sender verified in your Brevo account>
+REUSELOOP_BREVO_SENDER_NAME=ReUseLoop
+```
+
+Create an API key in Brevo's account settings and configure/verify the sender
+address before testing. The API key is sent server-to-server in the `api-key`
+HTTP header; it is never exposed to JSP or browser JavaScript. If these
+variables are absent, the email worker stays disabled and the in-app inbox
+continues to work. Do not put the API key in source files or commit it to Git.
 
 ## Deploy to a standalone Tomcat 10.1
 
