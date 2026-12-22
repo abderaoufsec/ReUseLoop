@@ -109,6 +109,9 @@ Full instructions are in [`database/README.md`](database/README.md). Summary:
    REUSELOOP_DB_USER=reuseloop_app
    REUSELOOP_DB_PASSWORD=<local secret>
    REUSELOOP_UPLOAD_DIR=<optional directory for uploaded resource images>
+   REUSELOOP_BREVO_API_KEY=<optional secret; never commit>
+   REUSELOOP_BREVO_SENDER_EMAIL=<optional verified Brevo sender>
+   REUSELOOP_BREVO_SENDER_NAME=ReUseLoop
    ```
 
 3. Apply the schema and seed data. For existing installations, also apply
@@ -138,7 +141,11 @@ Full instructions are in [`database/README.md`](database/README.md). Summary:
        -U reuseloop_app -h localhost -p 5432 -d reuseloop `
        -v ON_ERROR_STOP=1 -f database/06_pickup_fulfilment.sql
 
-   Remove-Item Env:PGPASSWORD
+       & "C:\\Program Files\\PostgreSQL\\18\\bin\\psql.exe" `
+        -U reuseloop_app -h localhost -p 5432 -d reuseloop `
+        -v ON_ERROR_STOP=1 -f database/07_email_outbox.sql
+
+Remove-Item Env:PGPASSWORD
    ```
 
 4. Optionally inspect the result with `database/03_verify.sql`.
