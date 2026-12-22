@@ -60,6 +60,18 @@ public final class JdbcEmailOutboxDao implements EmailOutboxDao {
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try {
+                String exhausted = "UPDATE email_outbox "
+                        + "SET dead_at = ?, locked_until = NULL, "
+                        + "last_error = COALESCE(last_error, 'Delivery attempts exhausted.') "
+                        + "WHERE sent_at IS NULL AND dead_at IS NULL "
+                        + "AND attempt_count >= 5 "
+                        + "AND (locked_until IS NULL OR locked_until <= ?)";
+                try (PreparedStatement statement = connection.prepareStatement(exhausted)) {
+                    statement.setTimestamp(1, Timestamp.from(now));
+                    statement.setTimestamp(2, Timestamp.from(now));
+                    statement.executeUpdate();
+                }
+
                 EmailOutboxMessage message;
                 try (PreparedStatement statement = connection.prepareStatement(select)) {
                     statement.setTimestamp(1, Timestamp.from(now));
