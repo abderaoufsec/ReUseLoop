@@ -13,8 +13,10 @@ import java.util.Optional;
 
 import com.reuseloop.dao.ClaimDao;
 import com.reuseloop.dao.ExchangeHistoryDao;
+import com.reuseloop.dao.EmailOutboxDao;
 import com.reuseloop.dao.JdbcClaimDao;
 import com.reuseloop.dao.JdbcExchangeHistoryDao;
+import com.reuseloop.dao.JdbcEmailOutboxDao;
 import com.reuseloop.dao.JdbcNotificationDao;
 import com.reuseloop.dao.JdbcReservationDao;
 import com.reuseloop.dao.JdbcResourceDao;
@@ -59,6 +61,7 @@ public class ReservationService {
     private final ReservationDao reservationDao;
     private final ExchangeHistoryDao exchangeHistoryDao;
     private final NotificationDao notificationDao;
+    private final EmailOutboxDao emailOutboxDao;
     private final Clock clock;
 
     public ReservationService(TransactionRunner transactions,
@@ -66,19 +69,29 @@ public class ReservationService {
             ReservationDao reservationDao, ExchangeHistoryDao exchangeHistoryDao,
             Clock clock) {
         this(transactions, resourceDao, claimDao, reservationDao,
-                exchangeHistoryDao, null, clock);
+                exchangeHistoryDao, null, null, clock);
     }
 
     public ReservationService(TransactionRunner transactions,
             ResourceDao resourceDao, ClaimDao claimDao,
             ReservationDao reservationDao, ExchangeHistoryDao exchangeHistoryDao,
             NotificationDao notificationDao, Clock clock) {
+        this(transactions, resourceDao, claimDao, reservationDao,
+                exchangeHistoryDao, notificationDao, null, clock);
+    }
+
+    public ReservationService(TransactionRunner transactions,
+            ResourceDao resourceDao, ClaimDao claimDao,
+            ReservationDao reservationDao, ExchangeHistoryDao exchangeHistoryDao,
+            NotificationDao notificationDao, EmailOutboxDao emailOutboxDao,
+            Clock clock) {
         this.transactions = transactions;
         this.resourceDao = resourceDao;
         this.claimDao = claimDao;
         this.reservationDao = reservationDao;
         this.exchangeHistoryDao = exchangeHistoryDao;
         this.notificationDao = notificationDao;
+        this.emailOutboxDao = emailOutboxDao;
         this.clock = clock;
     }
 
@@ -90,6 +103,7 @@ public class ReservationService {
                 new JdbcReservationDao(Database.getDataSource()),
                 new JdbcExchangeHistoryDao(Database.getDataSource()),
                 new JdbcNotificationDao(Database.getDataSource()),
+                new JdbcEmailOutboxDao(Database.getDataSource()),
                 Clock.systemUTC());
     }
 
@@ -575,8 +589,12 @@ public class ReservationService {
             throws SQLException {
 
         if (notificationDao != null) {
-            notificationDao.insert(connection, userId, itemId, reservationId,
+            com.reuseloop.model.Notification notification = notificationDao.insert(
+                    connection, userId, itemId, reservationId,
                     type, title, body, now);
+            if (emailOutboxDao != null && notification != null) {
+                emailOutboxDao.enqueue(connection, notification.id(), now);
+            }
         }
     }
 

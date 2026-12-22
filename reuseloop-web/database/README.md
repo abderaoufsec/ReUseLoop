@@ -13,6 +13,9 @@ placed in source files, `pom.xml`, or Git.
 | `REUSELOOP_DB_URL` | `jdbc:postgresql://localhost:5432/reuseloop` |
 | `REUSELOOP_DB_USER` | `reuseloop_app` |
 | `REUSELOOP_DB_PASSWORD` | the application role's password |
+| `REUSELOOP_BREVO_API_KEY` | optional Brevo API key; keep it secret |
+| `REUSELOOP_BREVO_SENDER_EMAIL` | optional verified Brevo sender address |
+| `REUSELOOP_BREVO_SENDER_NAME` | optional sender display name, for example `ReUseLoop` |
 
 Recommended local environment:
 
@@ -114,12 +117,24 @@ $env:PGPASSWORD =
     -v ON_ERROR_STOP=1 `
     -f database/06_pickup_fulfilment.sql
 
+# Milestone 6: transactional email outbox. Apply after migration 06.
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" `
+    -U reuseloop_app -h localhost -p 5432 -d reuseloop `
+    -v ON_ERROR_STOP=1 `
+    -f database/07_email_outbox.sql
+
 Remove-Item Env:PGPASSWORD
 ```
 
 `01_schema.sql` is transactional and intended for a new schema. It creates the
 tables, constraints, indexes and timestamp triggers. `02_seed_categories.sql`
 is safe to re-run.
+
+`07_email_outbox.sql` is an incremental migration. Apply it once after migration
+`06_pickup_fulfilment.sql`. It creates the transactional email queue. Brevo is
+optional: without its environment variables, the in-app notification inbox
+continues to work and the delivery worker remains disabled. Never commit the
+Brevo API key to Git.
 
 ## 4. Verify
 
@@ -158,6 +173,7 @@ its own isolated fixture and removes it afterwards.
 | `reservations` | Active and historical holds on an item |
 | `exchange_history` | Immutable completed-exchange audit trail |
 | `notifications` | User-facing event messages |
+| `email_outbox` | Transactional email queue linked to notifications; delivery attempts and retry state |
 
 Key consistency rules:
 
