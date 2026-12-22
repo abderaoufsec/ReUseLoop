@@ -281,7 +281,6 @@ Pickup-code guarantees:
 | `/api/resources?q=&offset=&limit=` | GET | Paginated resources |
 | `/api/resources/{id}` | GET | Resource details |
 | `/api/categories` | GET | Categories |
-| `/api/books/lookup?isbn=` | GET | Look up book metadata from Open Library for the resource publishing form |
 | `/api/claims` | GET | Current user's claims |
 | `/api/reservations` | GET | Current user's reservations |
 | `/api/exchanges` | GET | Current user's exchanges |
@@ -289,33 +288,6 @@ Pickup-code guarantees:
 Errors use `{ "error": { "code", "message" } }` and standard HTTP status
 codes. State-changing API routes are intentionally deferred until an explicit
 non-browser CSRF/authentication policy is approved.
-
-### External API integration: Open Library
-
-The resource publishing page includes an optional ISBN lookup when the selected
-category is **Books**. The browser calls ReUseLoop's own
-`GET /api/books/lookup?isbn={isbn}` endpoint. `ApiServlet` routes the request
-to `OpenLibraryService`, which calls the
-[Open Library Search API](https://openlibrary.org/dev/docs/api/search) from the
-server using Java's built-in `HttpClient`.
-
-The lookup can return the title, author names, first publication year and a
-cover preview. The user explicitly chooses **Use metadata in form** before
-anything is copied into the title or description fields; the user must still
-review the information and submit the normal publishing form. Book metadata
-is not written directly to PostgreSQL, and the cover preview does not replace
-the application's validated image-upload process.
-
-Results (including "not found") are cached in memory for 24 hours. Requests
-identify the application with a `ReUseLoop/1.0` User-Agent. Set the optional
-`REUSELOOP_OPENLIBRARY_CONTACT` environment variable to a contact e-mail
-address to include it in that header. Open Library asks API users to identify
-their applications, cache responses and keep requests for human book lookups
-rather than bulk harvesting; its published default limit is one request per
-second. See the [official usage guidelines](https://openlibrary.org/developers/api).
-
-Unauthenticated `/api/*` requests receive a JSON `401` response rather than
-the HTML login redirect used by browser pages.
 
 ## Deploy to a standalone Tomcat 10.1
 
