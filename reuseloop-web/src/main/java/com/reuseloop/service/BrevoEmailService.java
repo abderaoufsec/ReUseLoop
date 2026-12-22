@@ -131,7 +131,7 @@ public final class BrevoEmailService implements TransactionalEmailSender {
         return "Hello " + name + ",\n\n"
                 + safeSubject(message.subject()) + "\n\n"
                 + (message.body() == null ? "" : message.body().trim())
-                + "\\n\\nReUseLoop";
+                + "\n\nReUseLoop";
     }
 
     private static String htmlContent(EmailOutboxMessage message) {
