@@ -12,8 +12,10 @@ placed in source files, `pom.xml`, or Git.
 |---|---|
 | `REUSELOOP_DB_URL` | `jdbc:postgresql://localhost:5432/reuseloop` |
 | `REUSELOOP_DB_USER` | `reuseloop_app` |
-| `REUSELOOP_DB_PASSWORD` | the application role's password |\n| `REUSELOOP_BREVO_API_KEY` | optional Brevo API key; keep it secret |\n| `REUSELOOP_BREVO_SENDER_EMAIL` | optional verified Brevo sender address |\n| `REUSELOOP_BREVO_SENDER_NAME` | optional sender display name, for example `ReUseLoop` |
-
+| `REUSELOOP_DB_PASSWORD` | the application role's password |
+| `REUSELOOP_BREVO_API_KEY` | optional Brevo API key; keep it secret |
+| `REUSELOOP_BREVO_SENDER_EMAIL` | optional verified Brevo sender address |
+| `REUSELOOP_BREVO_SENDER_NAME` | optional sender display name, for example `ReUseLoop` |
 Recommended local environment:
 
 - PostgreSQL 18 service on port **5432**
@@ -170,8 +172,7 @@ its own isolated fixture and removes it afterwards.
 | `reservations` | Active and historical holds on an item |
 | `exchange_history` | Immutable completed-exchange audit trail |
 | `notifications` | User-facing event messages |
-| `email_outbox` | Transactional email queue linked to notifications; delivery attempts and retry state |\n| `email_outbox` | Transactional email queue linked to notifications; delivery attempts and retry state |
-
+| `email_outbox` | Transactional email queue linked to notifications; delivery attempts and retry state |
 Key consistency rules:
 
 - `ux_reservations_one_active_per_item` is a partial unique index on
