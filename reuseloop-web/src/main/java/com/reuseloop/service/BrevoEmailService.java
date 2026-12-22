@@ -21,7 +21,7 @@ import com.reuseloop.model.EmailOutboxMessage;
  * The API key and verified sender are read from environment variables only.
  * This class never writes credentials or provider response bodies to logs.
  */
-public final class BrevoEmailService {
+public final class BrevoEmailService implements TransactionalEmailSender {
 
     static final URI SEND_EMAIL_URI = URI.create(
             "https://api.brevo.com/v3/smtp/email");
