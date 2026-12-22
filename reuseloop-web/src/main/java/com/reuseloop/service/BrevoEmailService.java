@@ -118,7 +118,7 @@ public final class BrevoEmailService implements TransactionalEmailSender {
 
     private static String safeSubject(String subject) {
         String clean = subject == null ? "Notification" : subject
-                .replace("\\r", " ").replace("\\n", " ").trim();
+                .replace("\r", " ").replace("\n", " ").trim();
         if (clean.isBlank()) {
             clean = "Notification";
         }
@@ -128,8 +128,8 @@ public final class BrevoEmailService implements TransactionalEmailSender {
     private static String textContent(EmailOutboxMessage message) {
         String name = message.recipientName() == null
                 ? "there" : message.recipientName().trim();
-        return "Hello " + name + ",\\n\\n"
-                + safeSubject(message.subject()) + "\\n\\n"
+        return "Hello " + name + ",\n\n"
+                + safeSubject(message.subject()) + "\n\n"
                 + (message.body() == null ? "" : message.body().trim())
                 + "\\n\\nReUseLoop";
     }
@@ -141,7 +141,7 @@ public final class BrevoEmailService implements TransactionalEmailSender {
         return "<!doctype html><html><body>"
                 + "<p>Hello " + escapeHtml(name) + ",</p>"
                 + "<h2>" + escapeHtml(safeSubject(message.subject())) + "</h2>"
-                + "<p>" + escapeHtml(body).replace("\\n", "<br>") + "</p>"
+                + "<p>" + escapeHtml(body).replace("\n", "<br>") + "</p>"
                 + "<hr><p>ReUseLoop</p>"
                 + "</body></html>";
     }
