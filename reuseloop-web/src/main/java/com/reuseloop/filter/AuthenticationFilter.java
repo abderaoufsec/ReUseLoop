@@ -46,16 +46,6 @@ public final class AuthenticationFilter implements Filter {
             return;
         }
 
-        if ("/api".equals(path) || path.startsWith("/api/")) {
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            response.setContentType("application/json;charset=UTF-8");
-            response.setHeader("Cache-Control", "no-store");
-            response.getWriter().write(
-                    "{\"error\":{\"code\":\"unauthenticated\","
-                    + "\"message\":\"Sign in is required.\"}}");
-            return;
-        }
-
         String next = URLEncoder.encode(path, StandardCharsets.UTF_8);
         response.sendRedirect(
                 request.getContextPath() + "/login?next=" + next);
