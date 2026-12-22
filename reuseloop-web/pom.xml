@@ -62,7 +62,7 @@
             <version>6.2.1</version>
         </dependency>
 
-        <!-- JSON support for the application's REST API. -->
+        <!-- JSON support (used by the future REST API) -->
         <dependency>
             <groupId>com.google.code.gson</groupId>
             <artifactId>gson</artifactId>
