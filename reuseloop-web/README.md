@@ -140,12 +140,12 @@ Full instructions are in [`database/README.md`](database/README.md). Summary:
    & "C:\Program Files\PostgreSQL\18\bin\psql.exe" `
        -U reuseloop_app -h localhost -p 5432 -d reuseloop `
        -v ON_ERROR_STOP=1 -f database/06_pickup_fulfilment.sql
+
    & "C:\Program Files\PostgreSQL\18\bin\psql.exe" `
        -U reuseloop_app -h localhost -p 5432 -d reuseloop `
-       -v ON_ERROR_STOP=1 `
-       -f database/07_email_outbox.sql
+       -v ON_ERROR_STOP=1 -f database/07_email_outbox.sql
 
-Remove-Item Env:PGPASSWORD
+   Remove-Item Env:PGPASSWORD
    ```
 
 4. Optionally inspect the result with `database/03_verify.sql`.
